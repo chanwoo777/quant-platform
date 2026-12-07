@@ -1,19 +1,19 @@
-/* Live candlestick signal list (bottom of the Stock page): scans a list of stocks with Q.candleSignals on
- * daily candles loaded in the browser (CNBC; today's candle included while the market is open) and sorts them
- * into buy signals, sell signals, positions still open and setups waiting for tomorrow's confirming close.
- * Rescans every 5 minutes while the page is open. tests/test_signals_js.py checks the engine.
+/* Buy and sell signal lists (bottom of the Stock page).
+ * Whole market: the nightly scan of every US stock (OTC, unlisted and penny stocks included) and the global
+ * universe (data/signals.json, quant/universe/signals.py), best 10 buys and sells after the visitor's filters.
+ * Your watchlist and portfolio: a live scan with Q.candleSignals on daily candles loaded in the browser (CNBC;
+ * today's candle included while the market is open), every 5 minutes while the page is open.
+ * tests/test_signals_js.py checks the engine, tests/test_signal_scan.py the nightly scan.
  */
 (function () {
   "use strict";
-  const LISTS = { watch: "Your watchlist and portfolio", us: "US large caps (40)", kr: "Korea large caps (20)", deep: "Deep-tier stocks" };
-  const RECENT = 5, EVERY = 5 * 60000, CONCURRENCY = 6;
-  const S = { list: new Set([store.get("signalList", "us")]), timer: null, results: [], scanned: 0, total: 0, at: null };
+  const LISTS = { market: "Whole market: best 10", watch: "Your watchlist and portfolio (live)" };
+  const RECENT = 5, EVERY = 5 * 60000, CONCURRENCY = 6, BEST = 10;
+  const S = { list: new Set([Util.oneOf(store.get("signalList", "market"), Object.keys(LISTS), "market")]), timer: null, results: [], scanned: 0, total: 0, at: null,
+    include: new Set(store.get("signalInclude", ["penny", "otc"])), region: new Set([store.get("signalRegion", "all")]) };
+  const REGIONS = { all: "All markets", US: "US", Korea: "Korea", other: "Other markets" };
 
-  async function symbolsFor(list) {
-    const rows = (await screenerRows()).filter((r) => r.a === "s" && ok(r.cap));
-    if (list === "us") return rows.filter((r) => r.m === "US").sort((a, b) => b.cap - a.cap).slice(0, 40).map((r) => r.s);
-    if (list === "kr") return rows.filter((r) => /\.K[SQ]$/.test(r.s)).sort((a, b) => b.cap - a.cap).slice(0, 20).map((r) => r.s);
-    if (list === "deep") return (await load("meta.json")).deep.map((t) => t.ticker);
+  async function symbolsFor() {
     const held = ((store.get("portfolio", null) || {}).holdings || []).map((h) => h.sym);
     return [...new Set([...(await watchlist()), ...held])].filter((s) => Util.isTicker(s) && !/-USD$|^\^/.test(s)).slice(0, 60);
   }
@@ -29,7 +29,7 @@
   }
 
   async function scan(root, rows) {
-    const syms = await symbolsFor([...S.list][0]);
+    const syms = await symbolsFor();
     S.total = syms.length; S.scanned = 0;
     const out = [], queue = syms.slice();
     const worker = async () => {
@@ -89,21 +89,92 @@
         x.last ? x.last.pattern : x.setup ? x.setup.name : "", x.last ? x.last.grade : "", x.last ? x.last.score : "", x.price, x.r.state.stop, x.r.stats.trades, x.r.stats.winRate]) }));
   }
 
+  // --- whole market: the nightly scan --------------------------------------------------------------
+  const marketOf = (x) => (x.market === "US" ? "US" : x.market === "Korea" ? "Korea" : "other");
+  function keep(x) {
+    if (x.penny && !S.include.has("penny")) return false;
+    if (x.otc && !S.include.has("otc")) return false;
+    const reg = [...S.region][0];
+    return reg === "all" || marketOf(x) === reg;
+  }
+  function stockLink(rows, sym) {  // the Stock page knows the screener's stocks; any other ticker opens the Live chart
+    return rows.has(sym) ? routeLink("stock", sym) : `<a href="#/live/${encodeURIComponent(sym)}"><b>${esc(sym)}</b></a>`;
+  }
+  function flags(x) {
+    const f = [];
+    if (x.penny) f.push(`<span class="badge warn" title="${esc(tr("Under $5 a share: thin trading, wide spreads and big jumps are common"))}">${esc(tr("Penny"))}</span>`);
+    if (x.otc) f.push(`<span class="badge warn" title="${esc(tr("Traded over the counter, not on an exchange: fewer disclosure rules, prices can be stale"))}">${esc(tr(x.venue === "OTC" ? "OTC" : "Unlisted"))}</span>`);
+    if (x.market === "US" && ok(x.adv) && x.adv < 1e5) f.push(`<span class="badge bad" title="${esc(tr("Under $100K traded a day on average"))}">${esc(tr("Illiquid"))}</span>`);
+    return f.join(" ");
+  }
+  function drawMarket(root, rows, doc) {
+    const el = $("#sg-out", root);
+    if (!el) return;
+    const buys = doc.buys.filter(keep).slice(0, BEST), sells = doc.sells.filter(keep).slice(0, BEST);
+    const dp = (x) => (x.price >= 1000 ? 0 : x.price >= 1 ? 2 : 4);
+    const cols = (side) => [
+      { h: "#", r: 1, f: (x) => String(x.rank) },
+      { h: "Stock", f: (x) => `${stockLink(rows, x.s)} ${flags(x)}` }, { h: "Name", cls: "clip", f: (x) => raw(x.n || "") },
+      { h: "Signal date", f: (x) => `${esc(x.date)}${x.bars_ago ? ` <span class="muted">${esc(tr(`${x.bars_ago} session(s) ago`))}</span>` : ""}` },
+      { h: side === "buy" ? "Pattern" : "Why", f: (x) => esc(tr(x.pattern || "Chandelier stop")) },
+      { h: "Strength", f: (x) => (x.grade ? `<span class="badge ${x.grade === "Strong" ? "good" : "info"}">${esc(tr(x.grade))} · ${num(x.score, 1)}</span>` : "–") },
+      { h: "Price", r: 1, f: (x) => num(x.price, dp(x)) },
+      side === "buy" ? { h: "Stop", r: 1, f: (x) => num(x.stop, dp(x)) } : { h: "Trade", r: 1, f: (x) => `<span class="${tone(x.ret)}">${pct(x.ret)}</span>` },
+      { h: "Past signals here", r: 1, f: (x) => (x.trades ? `${x.trades} · ${pct(x.win, 0, false)} ${esc(tr("won"))}` : "–") },
+      { h: "$ traded / day (US)", r: 1, f: (x) => (x.market === "US" ? money(x.adv, 0) : "–") }];
+    const ranked = (list) => list.map((x, i) => Object.assign({ rank: i + 1 }, x));
+    const c = doc.counts;
+    el.innerHTML = `
+      <div class="controls" style="margin-top:0">
+        <div class="control"><span class="label">Include</span>${chips("sginc", [["penny", "Penny stocks (under $5)"], ["otc", "OTC and unlisted"]], S.include, true)}</div>
+        <div class="control"><span class="label">Market</span>${chips("sgreg", Object.entries(REGIONS), S.region, false)}</div>
+      </div>
+      <h3 class="h3"><span class="pos">▲</span> ${esc(tr(`Best ${BEST} buy signals`))}</h3>
+      ${table(cols("buy"), ranked(buys), { empty: "No current buy signal passes these filters." })}
+      <h3 class="h3" style="margin-top:22px"><span class="neg">▼</span> ${esc(tr(`Best ${BEST} sell signals`))}</h3>
+      ${table(cols("sell"), ranked(sells), { empty: "No current sell signal passes these filters." })}
+      <p class="caption">${esc(tr(`Scanned ${c.scanned.toLocaleString("en-US")} stocks after the ${doc.as_of} close: every US stock with a ticker (${c.otc.toLocaleString("en-US")} of them over the counter or unlisted), penny stocks included, and the global universe. ${c.buys.toLocaleString("en-US")} current buy and ${c.sells.toLocaleString("en-US")} current sell signals; the best are shown.`))}</p>
+      <p class="caption">"Best" means the highest signal score (pattern reliability plus volume, RSI and trend confirmations), then the most recent,
+        then how this rule's past trades did on the same stock, then the most traded. A signal stays current for ${doc.fresh_sessions} sessions.
+        Penny, OTC and illiquid stocks are flagged: their candles are often gapped or stale, so patterns there fail more often, and their prices can move
+        far on small orders. These are mechanical chart signals, not recommendations: they are often wrong, and they ignore news, valuation and your own situation.
+        Companies with no traded shares (private firms) have no prices, so no signals.</p>`;
+    bindChips(el, "sginc", S.include, true, () => { store.set("signalInclude", [...S.include]); drawMarket(root, rows, doc); });
+    bindChips(el, "sgreg", S.region, false, () => { store.set("signalRegion", [...S.region][0]); drawMarket(root, rows, doc); });
+    csvFor(el, () => ({ cols: ["rank", "side", "symbol", "name", "market", "venue", "penny", "otc", "signal_date", "pattern", "grade", "score", "price", "stop", "past_trades", "past_win_rate", "avg_dollar_volume"],
+      rows: [...ranked(buys).map((x) => ["buy", x]), ...ranked(sells).map((x) => ["sell", x])].map(([side, x]) => [x.rank, side, x.s, x.n, x.market, x.venue, x.penny, x.otc,
+        x.date, x.pattern, x.grade, x.score, x.price, x.stop, x.trades, x.win, x.adv]) }));
+  }
+
   /** The section at the bottom of the Stock page. */
   async function section(container) {
     clearTimeout(S.timer);
-    container.insertAdjacentHTML("beforeend", `<h2 id="signals" data-nofresh>${esc(tr("Live buy and sell signals"))} ${mq("candle-signals")}</h2>
-      <p class="soft">${esc(tr("Candlestick reversal signals across a list of stocks, from live daily candles. A buy or sell signal here is the same one the chart marks above when you turn on \"Buy / sell signals\"."))}</p>
+    container.insertAdjacentHTML("beforeend", `<h2 id="signals" data-nofresh>${esc(tr("Buy and sell signals"))} ${mq("candle-signals")}</h2>
+      <p class="soft">${esc(tr("Candlestick reversal signals: the strongest across the whole market from last night's scan, or your own stocks live. A buy or sell signal here is the same one the chart marks above when you turn on \"Buy / sell signals\"."))}</p>
       <div class="controls" style="margin-top:0">${chips("sglist", Object.entries(LISTS), S.list, false)}
-        <button class="btn" type="button" id="sg-rescan">Rescan now</button></div>
-      <div id="sg-out"><div class="loading">Loading prices for the list…</div></div>`);
-    await need("live");
+        <button class="btn" type="button" id="sg-rescan">Rescan now</button><span id="sg-fresh"></span></div>
+      <div id="sg-out"><div class="loading">Loading the signals…</div></div>`);
     const rows = new Map((await screenerRows()).map((r) => [r.s, r]));
     const root = container;
-    const run = () => {
+    const run = async () => {
       clearTimeout(S.timer);
-      return scan(root, rows).catch((e) => { const el = $("#sg-out", root); if (el) el.innerHTML = errorBox(e.message, run); })
-        .finally(() => { if (root.isConnected && $("#sg-out", root)) S.timer = setTimeout(run, EVERY); });
+      const el = $("#sg-out", root), fr = $("#sg-fresh", root);
+      if (!el) return;
+      $("#sg-rescan", root).hidden = [...S.list][0] === "market";
+      if ([...S.list][0] === "market") {
+        try {
+          const doc = await load("signals.json");
+          if (fr) fr.innerHTML = fresh({ provider: "Nightly scan", label: "Market-wide signal scan", asOf: doc.as_of, expect: 1 });
+          drawMarket(root, rows, doc);
+        } catch (e) {
+          el.innerHTML = `<div class="unavail"><span class="state amber">● not published yet</span> ${esc(tr("The market-wide scan runs with the nightly update; until its first run, use your watchlist and portfolio (live)."))}</div>`;
+        }
+        return;
+      }
+      if (fr) fr.innerHTML = "";
+      await need("live");
+      return scan(root, rows).catch((e) => { const box = $("#sg-out", root); if (box) box.innerHTML = errorBox(e.message, run); })
+        .finally(() => { if (root.isConnected && $("#sg-out", root) && [...S.list][0] === "watch") S.timer = setTimeout(run, EVERY); });
     };
     bindChips(root, "sglist", S.list, false, () => { store.set("signalList", [...S.list][0]); S.results = []; run(); });
     $("#sg-rescan", root).addEventListener("click", run);

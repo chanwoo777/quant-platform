@@ -64,10 +64,12 @@ def test_daily_cycle_catches_up_daily_bars_before_publishing(tmp_data, monkeypat
 
     monkeypatch.setattr(scheduler, "session_scope", lambda engine: _Session())
     monkeypatch.setattr(scheduler, "universe_refresh", lambda: order.append("universe"))
+    monkeypatch.setattr(scheduler, "credit_refresh", lambda: order.append("credit"))
+    monkeypatch.setattr(scheduler, "signal_scan", lambda: order.append("signals"))
     monkeypatch.setattr(scheduler, "catch_up_daily", lambda tickers: order.append(("catch_up", tickers[0])))
     monkeypatch.setattr(scheduler, "site_publish", lambda: order.append("publish"))
     scheduler.daily_cycle(publish_site=True)
-    assert order == ["universe", ("catch_up", "AAPL"), "publish"]
+    assert order == ["universe", "credit", "signals", ("catch_up", "AAPL"), "publish"]
 
 
 def test_corrupt_yfinance_cache_is_removed(tmp_path, monkeypatch):

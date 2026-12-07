@@ -90,6 +90,7 @@ def _daily_cycle(sizing: str, universe: bool, publish_site: bool) -> None:
     if universe:
         universe_refresh()
     credit_refresh()
+    signal_scan()
     catch_up_daily([*deep, *settings.indices])
     if publish_site:
         site_publish()
@@ -160,6 +161,18 @@ def universe_refresh() -> None:
             (log.info if ok else log.error)("universe %s: %s (%.0fs)", step, detail, secs)
     except Exception:
         log.exception("universe refresh failed")
+
+
+def signal_scan() -> None:
+    """Candlestick buy / sell signals for every US stock (OTC and penny stocks included) and the global universe."""
+    try:
+        from quant.universe.signals import run
+
+        doc = run()
+        log.info("signal scan: %d stocks scanned, %d current buys, %d current sells", doc["counts"]["scanned"],
+                 doc["counts"]["buys"], doc["counts"]["sells"])
+    except Exception:
+        log.exception("signal scan failed")
 
 
 def credit_refresh() -> None:

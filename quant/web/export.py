@@ -31,6 +31,7 @@ visitor's browser instead (docs/assets/live.js, dailyHistory). Files written to 
   briefs.json     the rule-based daily brief, the latest 30 (quant/web/brief.py)
   credit/index.json, credit/<code>.json  Korean listings' annual figures from OpenDART for the Credit page; the
                   ratios and the indicative grade are computed in the browser (Q.creditRatios / Q.creditScore)
+  signals.json    the nightly market-wide candlestick signal scan, best buys and sells first (quant/universe/signals.py)
   sector-news.json  the research agent's sector news digest, when there is a fresh one (quant/web/digest.py)
   changelog.json  feat: and fix: commits from the git history, methodology changes marked (quant/web/changelog.py)
   status.json     per source: last successful run, data date, rows, missing tickers, stale series,
@@ -636,6 +637,14 @@ def export_credit(out: Path, data_dir: Path) -> dict | None:
     return {"companies": len(index), "bytes": size}
 
 
+def export_signals(out: Path, data_dir: Path) -> int | None:
+    """The nightly signal scan as data/signals.json; None before its first run."""
+    path = data_dir / "signals" / "signals.json"
+    if not path.exists():
+        return None
+    return write(out / "signals.json", json.loads(path.read_text(encoding="utf-8")))
+
+
 def export_digest(out: Path) -> int | None:
     """The research agent's latest digest from the claude/news-digest branch. Missing or failing its checks is
     normal before the agent's first run, so it's logged, not a failed step; the 3-hourly refresh retries."""
@@ -738,6 +747,7 @@ def build(site_dir: Path | None = None, quantum: bool = True, track_log: bool = 
     track_stats = step("track", lambda: export_track(out, data_dir, append=track_log))
     step("brief", lambda: export_brief(out, data_dir, c))
     step("credit", lambda: export_credit(out, data_dir))
+    step("signals", lambda: export_signals(out, data_dir))
     step("digest", lambda: export_digest(out))
     step("changelog", lambda: write(out / "changelog.json", changelog.build(ROOT, data_dir / "changelog.json")))
 
