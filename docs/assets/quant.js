@@ -491,6 +491,10 @@
       calc: (d, p) => { const k = ichimoku(d.high, d.low, d.close, p.conv, p.base, p.spanB, p.disp);
         return { lines: [{ name: "Span A", values: k.spanA, color: "s2" }, { name: "Span B", values: k.spanB, color: "s7" },
           { name: "Conversion", values: k.conversion, color: "s0" }, { name: "Base", values: k.base, color: "s1" }, { name: "Lagging", values: k.lagging, color: "muted" }], fill: [0, 1] }; } },
+    { id: "csig", name: "Buy / sell signals (candlesticks)", group: "Signals", kind: "overlay", needs: "hlc",
+      params: [{ key: "min", label: "Minimum score to act on", type: "int", def: 3, min: 1, max: 6 }],
+      label: (p) => `Buy/sell · score ≥ ${p.min}`,
+      calc: (d, p) => ({ lines: [], markers: candleSignals(d, { minScore: p.min, live: true }).actions }) },
     { id: "supertrend", name: "Supertrend", group: "Trend", kind: "overlay", needs: "hlc", params: [{ key: "atr", label: "ATR length", type: "int", def: 10, min: 1, max: 500 }, P.mult(3, "Factor")],
       label: (p) => `Supertrend ${p.atr} ${p.mult}`,
       calc: (d, p) => { const s = supertrend(d.high, d.low, d.close, p.atr, p.mult);
@@ -1123,6 +1127,134 @@
     return closes[0].map((_, t) => sum(closes.map((c, k) => c[t] * qtys[k] * fx[k])));
   }
 
+  // --- candlestick buy / sell signals (Stock and Live charts, the Stock page's signal list) ------
+  // Steve Nison's candlestick reversal patterns (Japanese Candlestick Charting Techniques, 1991), each needing the
+  // trend it reverses and a confirming close on the next bar, as Nison teaches. Each pattern carries a reliability
+  // weight after Thomas Bulkowski's measured performance ranks (Encyclopedia of Candlestick Charts, 2008), and earns
+  // a point for each classic confirmation: volume above its 20-day average, RSI(14) in Wilder's oversold or
+  // overbought zone, and the side of the 200-day average (trade with the primary trend). A long position opens on a
+  // buy signal and closes on a sell signal or on Chuck LeBeau's chandelier stop (highest high since entry − 3 ATR).
+  const CANDLE_PATTERNS = {
+    bull_engulfing: { name: "Bullish engulfing", side: 1, bars: 2, weight: 2 },
+    morning_star: { name: "Morning star", side: 1, bars: 3, weight: 2.5 },
+    three_soldiers: { name: "Three white soldiers", side: 1, bars: 3, weight: 2.5 },
+    piercing: { name: "Piercing line", side: 1, bars: 2, weight: 1.5 },
+    hammer: { name: "Hammer", side: 1, bars: 1, weight: 1.5 },
+    bull_harami: { name: "Bullish harami", side: 1, bars: 2, weight: 1 },
+    bear_engulfing: { name: "Bearish engulfing", side: -1, bars: 2, weight: 2 },
+    evening_star: { name: "Evening star", side: -1, bars: 3, weight: 2.5 },
+    three_crows: { name: "Three black crows", side: -1, bars: 3, weight: 2.5 },
+    dark_cloud: { name: "Dark cloud cover", side: -1, bars: 2, weight: 1.5 },
+    shooting_star: { name: "Shooting star", side: -1, bars: 1, weight: 1.5 },
+    bear_harami: { name: "Bearish harami", side: -1, bars: 2, weight: 1 },
+  };
+  const SIGNAL_DEFAULTS = { minScore: 3, atrStop: 3, volMult: 1.2, rsiLow: 40, rsiHigh: 60, live: false };
+
+  /** Patterns completed at bar i (ids of CANDLE_PATTERNS), given the indicator arrays in k. */
+  function patternsAt(i, k) {
+    const { O, H, L, C, atr, sma20 } = k, out = [];
+    if (i < 6 || !isNum(atr[i])) return out;
+    const body = (j) => Math.abs(C[j] - O[j]), top = (j) => Math.max(O[j], C[j]), bot = (j) => Math.min(O[j], C[j]);
+    const bull = (j) => C[j] > O[j], bear = (j) => C[j] < O[j], mid = (j) => (O[j] + C[j]) / 2, a = atr[i];
+    const long = (j) => body(j) >= 0.6 * a, small = (j) => body(j) <= 0.3 * a;
+    // the trend a reversal needs, measured on the bar before the pattern starts
+    const down = (j) => j >= 5 && C[j] < C[j - 5] && isNum(sma20[j]) && C[j] < sma20[j];
+    const up = (j) => j >= 5 && C[j] > C[j - 5] && isNum(sma20[j]) && C[j] > sma20[j];
+    const before = (bars) => i - bars;
+    const rng = H[i] - L[i], upper = H[i] - top(i), lower = bot(i) - L[i];
+    // one bar
+    if (rng >= 0.8 * a && body(i) >= 0.05 * rng) {
+      if (lower >= 2 * body(i) && upper <= Math.max(0.1 * rng, 0.3 * body(i)) && down(before(1))) out.push("hammer");
+      if (upper >= 2 * body(i) && lower <= Math.max(0.1 * rng, 0.3 * body(i)) && up(before(1))) out.push("shooting_star");
+    }
+    // two bars
+    const p = i - 1;
+    if (bear(p) && bull(i) && O[i] <= C[p] && C[i] >= O[p] && body(i) > body(p) && down(before(2))) out.push("bull_engulfing");
+    if (bull(p) && bear(i) && O[i] >= C[p] && C[i] <= O[p] && body(i) > body(p) && up(before(2))) out.push("bear_engulfing");
+    if (bear(p) && long(p) && bull(i) && O[i] < C[p] && C[i] > mid(p) && C[i] < O[p] && down(before(2))) out.push("piercing");
+    if (bull(p) && long(p) && bear(i) && O[i] > C[p] && C[i] < mid(p) && C[i] > O[p] && up(before(2))) out.push("dark_cloud");
+    if (bear(p) && long(p) && bull(i) && body(i) <= 0.6 * body(p) && O[i] > C[p] && C[i] < O[p] && down(before(2))) out.push("bull_harami");
+    if (bull(p) && long(p) && bear(i) && body(i) <= 0.6 * body(p) && O[i] < C[p] && C[i] > O[p] && up(before(2))) out.push("bear_harami");
+    // three bars
+    const f = i - 2, tol = 0.1 * a;
+    if (bear(f) && long(f) && small(p) && top(p) <= C[f] + tol && bull(i) && C[i] > mid(f) && down(before(3))) out.push("morning_star");
+    if (bull(f) && long(f) && small(p) && bot(p) >= C[f] - tol && bear(i) && C[i] < mid(f) && up(before(3))) out.push("evening_star");
+    const soldier = (j) => bull(j) && body(j) >= 0.5 * a && H[j] - C[j] <= 0.3 * body(j);
+    if (soldier(f) && soldier(p) && soldier(i) && C[f] < C[p] && C[p] < C[i] && O[p] >= O[f] && O[p] <= C[f] && O[i] >= O[p] && O[i] <= C[p]
+        && isNum(sma20[f - 1]) && C[f - 1] < sma20[f - 1]) out.push("three_soldiers");
+    const crow = (j) => bear(j) && body(j) >= 0.5 * a && C[j] - L[j] <= 0.3 * body(j);
+    if (crow(f) && crow(p) && crow(i) && C[f] > C[p] && C[p] > C[i] && O[p] <= O[f] && O[p] >= C[f] && O[i] <= O[p] && O[i] >= C[p]
+        && isNum(sma20[f - 1]) && C[f - 1] > sma20[f - 1]) out.push("three_crows");
+    return out;
+  }
+
+  /** Buy and sell signals on daily (or any) OHLC bars d = {time, open, high, low, close, volume?}.
+   * Returns {signals, actions, trades, setups, stats, state}: signals are every confirmed pattern with its score;
+   * actions are the long-only position's buys and sells (what the chart marks); setups are patterns on the last
+   * bar still waiting for tomorrow's confirming close. opts.live: the last bar is today's, still trading. */
+  function candleSignals(d, opts = {}) {
+    const o = Object.assign({}, SIGNAL_DEFAULTS, opts), n = d.close.length;
+    const O = d.open, H = d.high, L = d.low, C = d.close, V = d.volume;
+    const k = { O, H, L, C, atr: atr(H, L, C, 14), sma20: sma(C, 20), sma200: sma(C, 200), rsi: rsi(C, 14), vol20: V ? sma(V, 20) : null };
+    const signals = [], setups = [], byBar = new Map();
+    for (let i = 6; i < n; i++) {
+      const found = patternsAt(i, k);
+      if (!found.length) continue;
+      const j = i + 1;  // Nison: wait for the next bar to close in the pattern's direction
+      for (const id of found) {
+        const pat = CANDLE_PATTERNS[id];
+        if (j >= n) { setups.push({ i, time: d.time[i], id, name: pat.name, side: pat.side }); continue; }
+        if (pat.side > 0 ? !(C[j] > C[i]) : !(C[j] < C[i])) continue;
+        const reasons = [`${pat.name} (${pat.side > 0 ? "after a decline" : "after a rise"}), confirmed by the next close`];
+        let score = pat.weight;
+        const avgVol = V ? k.vol20[i - 1] : null;  // the 20 days before the pattern bar
+        if (isNum(avgVol) && avgVol > 0 && V[i] >= o.volMult * avgVol) { score += 1; reasons.push(`volume ${(V[i] / avgVol).toFixed(1)}× its 20-day average`); }
+        if (isNum(k.rsi[i]) && (pat.side > 0 ? k.rsi[i] <= o.rsiLow : k.rsi[i] >= o.rsiHigh)) { score += 1; reasons.push(`RSI ${k.rsi[i].toFixed(0)} (${pat.side > 0 ? "oversold zone" : "overbought zone"})`); }
+        if (isNum(k.sma200[j]) && (pat.side > 0 ? C[j] > k.sma200[j] : C[j] < k.sma200[j])) { score += 1; reasons.push(pat.side > 0 ? "above the 200-day average (with the main trend)" : "below the 200-day average (with the main trend)"); }
+        const sig = { i: j, patternBar: i, time: d.time[j], id, name: pat.name, side: pat.side, score, grade: score >= 4 ? "Strong" : score >= 3 ? "Moderate" : "Weak",
+          reasons, price: C[j], pending: !!(o.live && j === n - 1) };
+        signals.push(sig);
+        const prev = byBar.get(j);
+        if (!prev || prev.score < sig.score) byBar.set(j, sig);  // several patterns on one bar: the strongest counts
+      }
+    }
+    const actions = [], trades = [];
+    let pos = null;
+    for (let j = 0; j < n; j++) {
+      const s = byBar.get(j);
+      if (pos) {
+        const stop = pos.stop;
+        let exit = null;
+        if (C[j] < stop) exit = { reason: "stop", text: `closed below the chandelier stop ${stop.toFixed(2)} (highest high since entry − ${o.atrStop} ATR)` };
+        else if (s && s.side < 0 && s.score >= o.minScore) exit = { reason: "pattern", text: s.reasons.join("; "), sig: s };
+        if (exit) {
+          const ret = C[j] / pos.price - 1;
+          actions.push({ i: j, time: d.time[j], side: "sell", price: C[j], reason: exit.reason, text: exit.text, pattern: exit.sig ? exit.sig.name : null,
+            score: exit.sig ? exit.sig.score : null, grade: exit.sig ? exit.sig.grade : null, pending: !!(o.live && j === n - 1), ret });
+          trades.push({ entry: pos.time, exit: d.time[j], entryPrice: pos.price, exitPrice: C[j], ret, bars: j - pos.i, reason: exit.reason });
+          pos = null;
+          continue;
+        }
+        pos.high = Math.max(pos.high, H[j]);
+        if (isNum(k.atr[j])) pos.stop = Math.max(pos.stop, pos.high - o.atrStop * k.atr[j]);
+      } else if (s && s.side > 0 && s.score >= o.minScore && isNum(k.atr[j])) {
+        pos = { i: j, time: d.time[j], price: C[j], high: H[j], stop: H[j] - o.atrStop * k.atr[j] };
+        actions.push({ i: j, time: d.time[j], side: "buy", price: C[j], reason: "pattern", text: s.reasons.join("; "), pattern: s.name, score: s.score, grade: s.grade,
+          pending: s.pending, stop: pos.stop });
+      }
+    }
+    if (pos) trades.push({ entry: pos.time, exit: null, entryPrice: pos.price, exitPrice: C[n - 1], ret: C[n - 1] / pos.price - 1, bars: n - 1 - pos.i, reason: "open" });
+    const closed = trades.filter((t) => t.exit);
+    const first = actions.length ? actions[0].i : n - 1;
+    const stats = { trades: closed.length, winRate: closed.length ? closed.filter((t) => t.ret > 0).length / closed.length : NaN,
+      avgRet: closed.length ? mean(closed.map((t) => t.ret)) : NaN, total: trades.reduce((m, t) => m * (1 + t.ret), 1) - 1,
+      buyHold: C[n - 1] / C[first] - 1, since: d.time[first] };
+    const last = actions[actions.length - 1] || null;
+    const state = { inPosition: !!pos, last, stop: pos ? pos.stop : null, entry: pos ? { time: pos.time, price: pos.price } : null,
+      barsSince: last ? n - 1 - last.i : null, rsi: k.rsi[n - 1], close: C[n - 1] };
+    return { signals, actions, trades, setups, stats, state };
+  }
+
   const Q = { TD, isNum, mean, std, variance, covariance, invert, ols, returns, sma, rollingStd, rsi, bollinger, align,
     weekKey, weeklyFactors, riskStats, maxDrawdown, valueAt, shiftIso, returnSince, correlationMatrix, clusterOrder, pairStats,
     squarify, groupMoves, alertHit,
@@ -1132,7 +1264,8 @@
     MODELS, FACTOR_LABELS, factorRegression, rollingExposures,
     adf, EG_CRITICAL, egVerdict, halfLife, pairSse, hedgeRatio, findPairs, pairsBacktest, seriesStats, pairsGrid,
     CREDIT_GRADES, CREDIT_FACTORS, SMALL_REVENUE_KRW, creditRatios, factorGrade, creditScore, gradeLabel,
-    portfolioSummary, exposure, portfolioHistory };
+    portfolioSummary, exposure, portfolioHistory,
+    CANDLE_PATTERNS, SIGNAL_DEFAULTS, patternsAt, candleSignals };
   if (typeof module !== "undefined" && module.exports) module.exports = Q;
   else root.Q = Q;
 })(typeof window !== "undefined" ? window : globalThis);

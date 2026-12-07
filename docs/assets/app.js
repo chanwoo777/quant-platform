@@ -35,7 +35,7 @@ const PLOTLY_URL = "https://cdn.jsdelivr.net/npm/plotly.js-finance-dist-min@2.35
 // Subresource Integrity: the browser refuses the file if jsDelivr ever serves different bytes for this version.
 const PLOTLY_SRI = "sha384-KsNgLhXFbcwGkJtsvDe7JYwiZXVXe8STH+79eXVSy1QAvMAsVtRF+Y4lkr1lwRut";
 const MODULES = { live: "live.js", quantum: "quantum.js", research: "research.js", methodology: "methodology.js", trust: "trust.js", start: "start.js",
-  pairs: "pairs.js", portfolio: "portfolio.js", credit: "credit.js" };
+  pairs: "pairs.js", portfolio: "portfolio.js", credit: "credit.js", signals: "signals.js" };
 const scripts = new Map();
 function needScript(src, label, integrity) {
   if (!scripts.has(src)) {
@@ -1117,6 +1117,7 @@ function priceChart(el, px, span, { height = 360, bollinger = false, rsiPanel = 
 const S_IND = new Set(store.get("stockIndicators", ["sma", "volume", "rsi"]));
 let shareIndicators = () => {};  // the page on screen sets this to rewrite its link when indicators change
 const PANE_VOLUME = { id: "volume", name: "Volume", kind: "pane" };
+const SIGNALS_CHIP = { id: "csig", name: "Buy / sell signals", kind: "overlay" };  // markers from Q.candleSignals (signalTraces)
 const colorOf = (key) => { const c = pal(); return { s0: c.series[0], s1: c.series[1], s2: c.series[2], s3: c.series[3], s4: c.series[4], s5: c.series[5], s6: c.series[6], s7: c.series[7] }[key] || c[key] || key; };
 function withAlpha(hex, a) {
   const n = parseInt(hex.slice(1), 16);
@@ -1124,9 +1125,9 @@ function withAlpha(hex, a) {
 }
 const ANY_BARS = { close: [], high: [], low: [], volume: [] };  // chip state before a page's prices arrive
 function indicatorChipsHtml(d) {
-  const fit = (i) => (i.id === "volume" ? !!d.volume : Q.indicatorFits(i, d));
+  const fit = (i) => (i.id === "volume" ? !!d.volume : i.id === "csig" ? !!(d.high && d.low && (d.open || d.close)) : Q.indicatorFits(i, d));
   return [["Overlays", "overlay"], ["Oscillators", "pane"]].map(([label, kind]) => `<div class="control"><span class="label">${label}</span>
-    <div class="chips" data-ind="${kind}">${[...(kind === "pane" ? [PANE_VOLUME] : []), ...Q.INDICATORS.filter((i) => i.kind === kind && !i.intraday)].map((i) =>
+    <div class="chips" data-ind="${kind}">${[...(kind === "pane" ? [PANE_VOLUME] : [SIGNALS_CHIP]), ...Q.INDICATORS.filter((i) => i.kind === kind && !i.intraday)].map((i) =>
       `<button type="button" class="chip${S_IND.has(i.id) && fit(i) ? " on" : ""}" data-v="${i.id}"${fit(i) ? ""
         : ' disabled style="opacity:.45" title="Needs high/low prices or volume, which are kept for the deep-tier stocks; open the Live chart for TradingView\'s version"'}>${esc(i.name)}</button>`).join("")}</div></div>`).join("");
 }
@@ -1139,6 +1140,28 @@ function bindIndicatorChips(root, redraw) {
     b.classList.toggle("on", S_IND.has(id));
     redraw();
   }));
+}
+/** The last daily candle is still forming when it is dated today (the visitor's date): CNBC adds today's bar once
+ * the market opens. A candle from an earlier day is final. */
+const formingToday = (times) => String(times[times.length - 1]).slice(0, 10) === new Date().toLocaleDateString("en-CA");
+/** Buy markers (▲ under the candle's low) and sell markers (▼ over its high) from Q.candleSignals, the
+ * long-only position's entries and exits; hovering one shows the pattern, its score and why it fired. */
+function signalTraces(d, from) {
+  const res = Q.candleSignals(d, { live: formingToday(d.time) });
+  const c = pal(), pad = (i) => (d.high[i] - d.low[i]) * 0.35 + d.close[i] * 0.004;
+  const pick = (side) => res.actions.filter((a) => a.side === side && a.time >= from);
+  const text = (a) => `<b>${a.side === "buy" ? tr("Buy signal") : tr("Sell signal")}</b>${a.pending ? ` (${tr("today, not final until the close")})` : ""}<br>`
+    + `${a.pattern ? `${esc(tr(a.pattern))} · ${esc(tr(a.grade))} (${tr("score")} ${a.score})<br>` : `${esc(tr("Stop"))}<br>`}`
+    + `${esc(a.text).replace(/; /g, "<br>")}${a.side === "sell" && ok(a.ret) ? `<br>${tr("Trade")}: ${pct(a.ret)}` : ""}`;
+  const mk = (side) => {
+    const list = pick(side), buy = side === "buy";
+    return { type: "scatter", mode: "markers+text", name: buy ? "Buy signal" : "Sell signal", x: list.map((a) => a.time),
+      y: list.map((a) => (buy ? d.low[a.i] - pad(a.i) : d.high[a.i] + pad(a.i))),
+      text: list.map(() => (buy ? "BUY" : "SELL")), textposition: buy ? "bottom center" : "top center",
+      textfont: { size: 10, color: buy ? c.good : c.bad }, hovertext: list.map(text), hoverinfo: "text",
+      marker: { symbol: buy ? "triangle-up" : "triangle-down", size: 12, color: buy ? c.good : c.bad, line: { width: 1, color: c.surface } } };
+  };
+  return [mk("buy"), mk("sell")];
 }
 /** Price chart with the selected indicators. d = {time, open?, high?, low?, close, volume?} over the
  * full history (indicators warm up on it), drawn from `span`. extra(x) adds traces on the price axis. */
@@ -1165,6 +1188,7 @@ function indicatorChart(el, d, span, { candles = false, height = 560, extra = nu
     }
   }
   if (extra) traces.push(...extra(x));
+  if (candles && S_IND.has("csig") && d.open && d.high && d.low) traces.push(...signalTraces(d, x[0]));
   const n = panes.length, paneH = n ? Math.min(0.2, 0.56 / n) : 0, total = paneH * n;
   const lay = { xaxis: dateAxis({ rangeslider: { visible: false }, ...(rangebreaks ? { rangebreaks: [{ bounds: ["sat", "mon"] }, { values: missingWeekdays(x) }] } : {}) }),
     yaxis: yaxis({ domain: [total + (n ? 0.03 : 0), 1] }), shapes: [...shapes] };
@@ -1380,10 +1404,15 @@ async function viewStock(view, arg) {
   const sym = arg || store.get("ticker", meta.deep[0].ticker);
   store.set("ticker", sym);
   indicatorsFromUrl(pageParams());
-  if (meta.deep.some((t) => t.ticker === sym)) return viewStockDeep(view, sym);
-  const row = await rowFor(sym);
-  if (!row) return viewUnknown(view, sym, "stock");
-  return viewStockUniverse(view, sym, row);
+  if (meta.deep.some((t) => t.ticker === sym)) await viewStockDeep(view, sym);
+  else {
+    const row = await rowFor(sym);
+    if (!row) return viewUnknown(view, sym, "stock");
+    await viewStockUniverse(view, sym, row);
+  }
+  if (!view.isConnected || NOW.route !== "stock" || !$("#s-chart, #u-chart", view)) return;  // the visitor moved on
+  await need("signals");  // the live buy / sell signal list, under the stock's own sections
+  if (view.isConnected && NOW.route === "stock" && !$("#signals", view)) window.SIGNALS.section(view);
 }
 
 const LAYER_KEYS = { News: "news", "Unusual moves": "moves" };
@@ -1918,7 +1947,7 @@ function setPageParams(route, params, arg) {
 /** Indicator chips from a link (?ind=sma,rsi; "none" = all off); a link never changes the visitor's saved choice. */
 function indicatorsFromUrl(p) {
   if (p.ind === undefined) return;
-  const known = new Set(["volume", ...Q.INDICATORS.map((i) => i.id)]);
+  const known = new Set(["volume", "csig", ...Q.INDICATORS.map((i) => i.id)]);
   S_IND.clear();
   Util.listParam(p.ind).filter((id) => known.has(id)).forEach((id) => S_IND.add(id));
 }

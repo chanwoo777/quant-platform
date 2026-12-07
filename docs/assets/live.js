@@ -45,7 +45,7 @@
     ["Esc", "Cursor / cancel"], ["Delete", "Remove the selected drawing"], ["Ctrl+Z", "Undo the last drawing"], ["Alt+L", "Log scale"],
     ["Alt+R", "Reset the chart view"], ["Alt+S", "Save a screenshot"], ["Shift+F", "Full screen"], ["Scroll / drag", "Zoom / pan; drag a pane edge to resize it"],
   ];
-  const DEFAULT_STUDIES = [{ id: "volume", params: { ma: 20 } }, { id: "ma", params: { type: "EMA", length: 20 } },
+  const DEFAULT_STUDIES = [{ id: "csig", params: { min: 3 } }, { id: "volume", params: { ma: 20 } }, { id: "ma", params: { type: "EMA", length: 20 } },
     { id: "ma", params: { type: "SMA", length: 50 } }, { id: "ma", params: { type: "SMA", length: 200 } }, { id: "rsi", params: {} }];
 
   let uidSeq = 0;
@@ -59,6 +59,11 @@
     studies: (store.get("pc:studies", null) || DEFAULT_STUDIES.map((s) => newInstance(s.id, s.params))).filter((s) => Q.STUDIES.some((d) => d.id === s.id)),
   };
   const saveStudies = () => store.set("pc:studies", state.studies);
+  // Visitors who saved their studies before the buy / sell study existed get it once; removing it afterwards sticks.
+  if (!store.get("pc:csigOffered", false)) {
+    if (!state.studies.some((s) => s.id === "csig")) { state.studies.unshift(newInstance("csig", { min: 3 })); saveStudies(); }
+    store.set("pc:csigOffered", true);
+  }
   const loaded = {};
   function loadScript(url, name) {
     if (window[name]) return Promise.resolve();
@@ -169,9 +174,14 @@
     }
   }
   /** {sym, source, weekly, dates, open, high, low, close, volume|null} for a universe symbol. */
-  function dailyHistory(sym, { weekly = false } = {}) {
+  function dailyHistory(sym, { weekly = false, fresh = false } = {}) {
     const key = `${sym}|${weekly ? "w" : "d"}`;
+    if (fresh && histCache.has(key)) {  // a rescan (live signal list): refetch unless the copy is under a minute old
+      const at = histAt.get(key) || 0;
+      if (Date.now() - at > 60000) histCache.delete(key);
+    }
     if (!histCache.has(key)) {
+      histAt.set(key, Date.now());
       histCache.set(key, (async () => {
         const r = await resolve(sym);
         const bars = r.feed === "binance"  // an unknown pair fails without CORS headers, so name the likely cause
@@ -188,6 +198,8 @@
     }
     return histCache.get(key);
   }
+
+  const histAt = new Map();  // when each cached history was fetched
 
   function binanceSocket(r, iv, onBar, status) {
     let ws = null, stopped = false, tries = 0, timer = null;
@@ -416,6 +428,16 @@
 
     // --- studies --------------------------------------------------------------------------------
     let bench = null;  // aligned benchmark closes for relative strength
+    let markerApi = null;  // buy / sell markers on the main series (the "csig" study)
+    /** Buy arrows under the bar and sell arrows over it, from the visible buy / sell study; "?" while today's bar is still trading. */
+    function applyMarkers() {
+      const cmp = computed.find((x) => !x.skipped && x.def.id === "csig" && !x.inst.hidden);
+      const list = !cmp || !main ? [] : cmp.out.markers.filter((a) => bars[a.i]).map((a) => ({
+        time: chartTime(bars[a.i].t), position: a.side === "buy" ? "belowBar" : "aboveBar", shape: a.side === "buy" ? "arrowUp" : "arrowDown",
+        color: a.side === "buy" ? c.good : c.bad, text: `${a.side === "buy" ? "BUY" : "SELL"}${a.pending ? "?" : ""}${a.pattern ? ` · ${a.pattern}` : " · stop"}` }));
+      if (markerApi) markerApi.setMarkers(list);
+      else if (list.length && LC.createSeriesMarkers) markerApi = LC.createSeriesMarkers(main, list);
+    }
     async function ensureBench() {
       if (!state.studies.some((s) => s.id === "rs") || bench) return;
       // Coins against bitcoin, bitcoin and stocks against the S&P 500.
@@ -486,6 +508,7 @@
       const panes = chart.panes();
       panes.forEach((p, i) => p.setStretchFactor(i === 0 ? 3.2 : 1));
       fillStudies();
+      applyMarkers();
       requestAnimationFrame(() => { updateLegends(null); queueDraw(); });  // new panes are laid out by the next frame
       ensureBench();
     }
@@ -494,6 +517,7 @@
       if (recompute) {
         const d = dataForStudies();
         computed.forEach((cmp) => { if (!cmp.skipped) cmp.out = cmp.def.calc(d, cmp.inst.params); });
+        applyMarkers();
       }
       const times = bars.map((b) => chartTime(b.t));
       for (const ss of studySeries) {

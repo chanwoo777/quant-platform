@@ -55,6 +55,7 @@ def test_export_global_writes_screener_and_price_buckets(tmp_path, monkeypatch):
     monkeypatch.setattr(scoring, "load_scores", lambda: scores)
     monkeypatch.setattr(scoring, "load_regimes", lambda: regimes)
     monkeypatch.setattr(prices, "load", lambda field: close)
+    monkeypatch.setattr(export, "fundamentals_dates", lambda: {})  # not the local database's real tickers
     stats = export.export_global(tmp_path)
     g = json.loads((tmp_path / "global.json").read_text(encoding="utf-8"))
     rows = [dict(zip(g["cols"], r)) for r in g["rows"]]
