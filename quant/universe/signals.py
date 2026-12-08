@@ -41,6 +41,18 @@ FRESH = 3  # a buy or sell counts as current for 3 sessions
 TOP = 60  # ranked buys and sells kept per method in the published file; the page shows the best 10 after its filters
 PENNY = 5.0  # SEC Rule 3a51-1: under $5 a share
 US_TICKER = re.compile(r"^[A-Z]{1,5}(-[A-Z]{1,2})?$")
+# Left out of the rankings (still scanned): blank-check shells, whose units sit near $10 until a deal and flip
+# trend signals on cent-wide moves, sub-penny quotes and stocks that barely trade.
+SHELL = re.compile(r"acquisition|blank check|spac|capital merger|merger corp", re.I)
+MIN_PRICE, MIN_ADV = 0.01, 5_000.0
+
+
+def rankable(row: dict) -> bool:
+    if SHELL.search(row.get("n") or ""):
+        return False
+    if row.get("price") is not None and row["price"] < MIN_PRICE:
+        return False
+    return row.get("adv") is None or row["adv"] >= MIN_ADV
 
 
 def store_dir() -> Path:
@@ -210,7 +222,7 @@ def run_engine(batch: list[dict], node: str | None = None) -> dict:
 def rank(rows: list[dict], side: str) -> list[dict]:
     """Current signals on one side, best first: score, then how recent, then this rule's past win rate on the
     stock (counted once it has two closed trades), then dollar volume (easier to trade)."""
-    cur = [r for r in rows if r.get("side") == side and r["bars_ago"] < FRESH]
+    cur = [r for r in rows if r.get("side") == side and r["bars_ago"] < FRESH and rankable(r)]
     win = lambda r: r["win"] if r.get("trades", 0) >= 2 and r.get("win") is not None else 0.5  # noqa: E731
     return sorted(cur, key=lambda r: (-(r.get("score") or 0), r["bars_ago"], -win(r), -(r.get("adv") or 0)))
 

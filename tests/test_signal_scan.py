@@ -54,7 +54,7 @@ BUY = flat(150) + decline(10, 99) + [(90.0, 90.2, 88.6, 88.8), (88.5, 91.4, 88.3
 
 @pytest.mark.skipif(NODE is None, reason="needs Node.js")
 def test_scan_ranks_current_buys_and_flags_penny_and_otc():
-    penny = [tuple(x / 40 if k < 4 else x for k, x in enumerate(b)) for b in BUY]  # the same chart at $2
+    penny = [tuple(x / 40 for x in b[:4]) + (5_000.0,) for b in BUY]  # the same chart at $2, enough shares to rank
     names = pd.DataFrame([{"symbol": "BIGCO", "name": "Big Co", "venue": "NYSE", "market": "US"},
                           {"symbol": "TINY", "name": "Tiny", "venue": "OTC", "market": "US"},
                           {"symbol": "QUIET", "name": "Quiet", "venue": "Nasdaq", "market": "US"}])
@@ -73,9 +73,9 @@ def test_scan_ranks_current_buys_and_flags_penny_and_otc():
 
 
 def test_rank_orders_by_score_then_recency_then_track_record():
-    rows = [{"s": "A", "side": "buy", "bars_ago": 0, "score": 3.0, "trades": 4, "win": 0.75, "adv": 1},
-            {"s": "B", "side": "buy", "bars_ago": 2, "score": 4.5, "trades": 0, "win": None, "adv": 1},
-            {"s": "C", "side": "buy", "bars_ago": 0, "score": 3.0, "trades": 4, "win": 0.25, "adv": 9},
+    rows = [{"s": "A", "side": "buy", "bars_ago": 0, "score": 3.0, "trades": 4, "win": 0.75, "adv": 10_000},
+            {"s": "B", "side": "buy", "bars_ago": 2, "score": 4.5, "trades": 0, "win": None, "adv": 10_000},
+            {"s": "C", "side": "buy", "bars_ago": 0, "score": 3.0, "trades": 4, "win": 0.25, "adv": 90_000},
             {"s": "D", "side": "buy", "bars_ago": 5, "score": 6.0},  # too old to be current
             {"s": "E", "side": "sell", "bars_ago": 0, "score": 5.0}]
     assert [r["s"] for r in signals.rank(rows, "buy")] == ["B", "A", "C"]
@@ -95,3 +95,11 @@ def test_a_split_refetches_the_whole_history(store_dir):
     signals.update(["AAA"], fetch=fetch)
     stats = signals.update(["AAA"], fetch=fetch)
     assert calls == [(["AAA"], "15mo"), (["AAA"], "5d"), (["AAA"], "15mo")] and stats["rebased"] == 1
+
+
+def test_shells_sub_penny_and_untraded_stocks_stay_out_of_the_rankings():
+    base = {"side": "buy", "bars_ago": 0, "score": 4, "price": 2.5, "adv": 50_000.0}
+    rows = [dict(base, s="OK", n="Real Co"), dict(base, s="POLEU", n="Pole Acquisition Corp Unit"),
+            dict(base, s="DUST", n="Dust Inc", price=0.004), dict(base, s="THIN", n="Thin Inc", adv=900.0),
+            dict(base, s="PENNY", n="Penny Co", price=0.75)]
+    assert [r["s"] for r in signals.rank(rows, "buy")] == ["OK", "PENNY"]
