@@ -45,7 +45,7 @@
     ["Esc", "Cursor / cancel"], ["Delete", "Remove the selected drawing"], ["Ctrl+Z", "Undo the last drawing"], ["Alt+L", "Log scale"],
     ["Alt+R", "Reset the chart view"], ["Alt+S", "Save a screenshot"], ["Shift+F", "Full screen"], ["Scroll / drag", "Zoom / pan; drag a pane edge to resize it"],
   ];
-  const DEFAULT_STUDIES = [{ id: "csig", params: { min: 3 } }, { id: "volume", params: { ma: 20 } }, { id: "ma", params: { type: "EMA", length: 20 } },
+  const DEFAULT_STUDIES = [{ id: "csig", params: { method: "SuperTrend", min: 2 } }, { id: "volume", params: { ma: 20 } }, { id: "ma", params: { type: "EMA", length: 20 } },
     { id: "ma", params: { type: "SMA", length: 50 } }, { id: "ma", params: { type: "SMA", length: 200 } }, { id: "rsi", params: {} }];
 
   let uidSeq = 0;
@@ -61,7 +61,7 @@
   const saveStudies = () => store.set("pc:studies", state.studies);
   // Visitors who saved their studies before the buy / sell study existed get it once; removing it afterwards sticks.
   if (!store.get("pc:csigOffered", false)) {
-    if (!state.studies.some((s) => s.id === "csig")) { state.studies.unshift(newInstance("csig", { min: 3 })); saveStudies(); }
+    if (!state.studies.some((s) => s.id === "csig")) { state.studies.unshift(newInstance("csig", { method: "SuperTrend", min: 2 })); saveStudies(); }
     store.set("pc:csigOffered", true);
   }
   const loaded = {};
@@ -428,15 +428,29 @@
 
     // --- studies --------------------------------------------------------------------------------
     let bench = null;  // aligned benchmark closes for relative strength
-    let markerApi = null;  // buy / sell markers on the main series (the "csig" study)
+    let markerApi = null, tradeLines = [];  // buy / sell markers and the open trade's price lines (the "csig" study)
     /** Buy arrows under the bar and sell arrows over it, from the visible buy / sell study; "?" while today's bar is still trading. */
     function applyMarkers() {
       const cmp = computed.find((x) => !x.skipped && x.def.id === "csig" && !x.inst.hidden);
+      const fmt = (v) => (v >= 1000 ? v.toFixed(0) : v >= 1 ? v.toFixed(2) : v.toPrecision(4));
       const list = !cmp || !main ? [] : cmp.out.markers.filter((a) => bars[a.i]).map((a) => ({
         time: chartTime(bars[a.i].t), position: a.side === "buy" ? "belowBar" : "aboveBar", shape: a.side === "buy" ? "arrowUp" : "arrowDown",
-        color: a.side === "buy" ? c.good : c.bad, text: `${a.side === "buy" ? "BUY" : "SELL"}${a.pending ? "?" : ""}${a.pattern ? ` · ${a.pattern}` : " · stop"}` }));
+        color: a.side === "buy" ? c.good : a.ret > 0 ? c.good : c.bad,
+        text: a.side === "buy" ? `BUY${a.pending ? "?" : ""} ${fmt(a.price)}` : `SELL${a.pending ? "?" : ""} ${(a.ret * 100 >= 0 ? "+" : "") + (a.ret * 100).toFixed(1)}%` }));
       if (markerApi) markerApi.setMarkers(list);
       else if (list.length && LC.createSeriesMarkers) markerApi = LC.createSeriesMarkers(main, list);
+      // the open trade: entry, the trailing stop and the 2:1 target as price lines, as on TradingView's position tool
+      tradeLines.forEach((pl) => { try { main.removePriceLine(pl); } catch (e) { /* series replaced */ } });
+      tradeLines = [];
+      const open = cmp && main ? (cmp.out.trades || []).find((t) => !t.exit) : null;
+      if (open) {
+        const now = bars[bars.length - 1].close, st = cmp.out.state.stop, pc = (v) => `${v >= open.entryPrice ? "+" : ""}${((v / open.entryPrice - 1) * 100).toFixed(1)}%`;
+        tradeLines = [
+          main.createPriceLine({ price: open.entryPrice, color: c.ink, lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: `Entry · now ${pc(now)}` }),
+          main.createPriceLine({ price: open.target, color: c.good, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: `Target ${pc(open.target)}` }),
+          main.createPriceLine({ price: st, color: st >= open.entryPrice ? c.good : c.bad, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: `Stop ${pc(st)}` }),
+        ];
+      }
     }
     async function ensureBench() {
       if (!state.studies.some((s) => s.id === "rs") || bench) return;

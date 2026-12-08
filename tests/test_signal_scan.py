@@ -59,11 +59,14 @@ def test_scan_ranks_current_buys_and_flags_penny_and_otc():
                           {"symbol": "TINY", "name": "Tiny", "venue": "OTC", "market": "US"},
                           {"symbol": "QUIET", "name": "Quiet", "venue": "Nasdaq", "market": "US"}])
     doc = signals.scan(names, store_of(BIGCO=BUY, TINY=penny, QUIET=flat(170)))
-    assert doc["counts"]["scanned"] == 3 and doc["counts"]["buys"] == 2
-    top = doc["buys"]
+    assert doc["counts"]["scanned"] == 3 and set(doc["methods"]) == {"candles", "squeeze", "supertrend", "utbot", "wavetrend", "chandelier", "rangefilter"}
+    cand = doc["methods"]["candles"]
+    assert cand["n_buys"] == 2 and cand["holding"] == 2
+    top = cand["buys"]
     assert {r["s"] for r in top} == {"BIGCO", "TINY"} and all(r["side"] == "buy" and r["bars_ago"] == 0 for r in top)
     tiny = next(r for r in top if r["s"] == "TINY")
     assert tiny["penny"] and tiny["otc"] and tiny["pattern"] == "Bullish engulfing" and tiny["stop"] < tiny["price"]
+    assert tiny["entry"] == tiny["price"] and tiny["target"] == pytest.approx(tiny["entry"] + 2 * (tiny["entry"] - tiny["stop"]))
     big = next(r for r in top if r["s"] == "BIGCO")
     assert not big["penny"] and not big["otc"] and big["adv"] > tiny["adv"]
     assert top[0]["s"] == "BIGCO"  # same score and date: the more traded stock first

@@ -169,8 +169,7 @@ def signal_scan() -> None:
         from quant.universe.signals import run
 
         doc = run()
-        log.info("signal scan: %d stocks scanned, %d current buys, %d current sells", doc["counts"]["scanned"],
-                 doc["counts"]["buys"], doc["counts"]["sells"])
+        log.info("signal scan: %d stocks scanned with %d methods", doc["counts"]["scanned"], len(doc["methods"]))
     except Exception:
         log.exception("signal scan failed")
 

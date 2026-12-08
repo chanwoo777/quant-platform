@@ -38,7 +38,7 @@ FIELDS = ("open", "high", "low", "close", "volume")
 KEEP_DAYS = 320  # the 200-day average plus room for its warm-up
 MIN_BARS = 120
 FRESH = 3  # a buy or sell counts as current for 3 sessions
-TOP = 100  # ranked buys and sells kept in the published file; the page shows the best 10 after its filters
+TOP = 60  # ranked buys and sells kept per method in the published file; the page shows the best 10 after its filters
 PENNY = 5.0  # SEC Rule 3a51-1: under $5 a share
 US_TICKER = re.compile(r"^[A-Z]{1,5}(-[A-Z]{1,2})?$")
 
@@ -192,8 +192,9 @@ def series_for(store: dict[str, pd.DataFrame], sym: str) -> dict | None:
     return out
 
 
-def run_engine(batch: list[dict], node: str | None = None) -> list[dict]:
-    """Q.candleSignals under Node.js for each {s, d} in batch -> the runner's summaries."""
+def run_engine(batch: list[dict], node: str | None = None) -> dict:
+    """Every method of Q.SIGNAL_METHODS under Node.js for each {s, d} in batch ->
+    {"results": {method: [summary of a current action]}, "holding": {method: open positions}}."""
     node = node or shutil.which("node")
     if not node:
         raise RuntimeError("Node.js is needed to run the signal engine (docs/assets/quant.js)")
@@ -201,7 +202,7 @@ def run_engine(batch: list[dict], node: str | None = None) -> list[dict]:
         src, dst = Path(tmp) / "in.json", Path(tmp) / "out.json"
         src.write_text(json.dumps(batch), encoding="utf-8")
         flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-        subprocess.run([node, str(RUNNER_JS), str(QUANT_JS), str(src), str(dst)], check=True, capture_output=True,
+        subprocess.run([node, str(RUNNER_JS), str(QUANT_JS), str(src), str(dst), str(FRESH)], check=True, capture_output=True,
                        stdin=subprocess.DEVNULL, timeout=900, creationflags=flags)
         return json.loads(dst.read_text(encoding="utf-8"))
 
@@ -215,35 +216,49 @@ def rank(rows: list[dict], side: str) -> list[dict]:
 
 
 def scan(names: pd.DataFrame, store: dict[str, pd.DataFrame] | None = None, engine=run_engine, chunk: int = 1500) -> dict:
+    """Every method on every stock with enough candles -> per method, the best current buys and sells."""
     store = store or {f: load(f) for f in FIELDS}
     info = names.set_index("symbol")
-    results, scanned = [], 0
+    results: dict[str, list[dict]] = {}
+    holding: dict[str, int] = {}
+    adv_cache: dict[str, float | None] = {}
+    scanned = 0
+
+    def adv_of(sym: str) -> float | None:
+        if sym not in adv_cache:
+            close = store["close"][sym].dropna().tail(20)
+            vol = store["volume"][sym].reindex(close.index)
+            v = float((close * vol).mean()) if len(close) else None
+            adv_cache[sym] = round(v, 0) if v and np.isfinite(v) else None
+        return adv_cache[sym]
+
     syms = [s for s in info.index if s in store["close"].columns]
     for i in range(0, len(syms), chunk):
-        batch = []
-        for s in syms[i:i + chunk]:
-            d = series_for(store, s)
-            if d:
-                batch.append({"s": s, "d": d})
+        batch = [{"s": s, "d": d} for s in syms[i:i + chunk] if (d := series_for(store, s))]
         scanned += len(batch)
-        for r in engine(batch) if batch else []:
-            meta = info.loc[r["s"]]
-            close = store["close"][r["s"]].dropna().tail(20)
-            vol = store["volume"][r["s"]].reindex(close.index)
-            adv = float((close * vol).mean()) if len(close) else None
-            venue = str(meta["venue"] or "")
-            results.append(dict(r, n=str(meta["name"] or ""), venue=venue, market=str(meta["market"] or ""),
-                                adv=round(adv, 0) if adv and np.isfinite(adv) else None,
-                                penny=bool(r["price"] < PENNY) if meta["market"] == "US" else False,
-                                otc=venue in ("OTC", "no exchange")))
+        if not batch:
+            continue
+        out = engine(batch)
+        for method, n in out.get("holding", {}).items():
+            holding[method] = holding.get(method, 0) + n
+        for method, rows in out.get("results", {}).items():
+            for r in rows:
+                meta = info.loc[r["s"]]
+                venue = str(meta["venue"] or "")
+                results.setdefault(method, []).append(dict(r, n=str(meta["name"] or ""), venue=venue, market=str(meta["market"] or ""), adv=adv_of(r["s"]),
+                                                           penny=bool(r["price"] < PENNY) if meta["market"] == "US" else False,
+                                                           otc=venue in ("OTC", "no exchange")))
+    methods = {}
+    for method in set(results) | set(holding):
+        rows = results.get(method, [])
+        buys, sells = rank(rows, "buy"), rank(rows, "sell")
+        methods[method] = {"buys": buys[:TOP], "sells": sells[:TOP], "n_buys": len(buys), "n_sells": len(sells), "holding": holding.get(method, 0)}
     last = store["close"].index.max()
-    buys, sells = rank(results, "buy"), rank(results, "sell")
     return {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "as_of": f"{last:%Y-%m-%d}" if pd.notna(last) else None, "fresh_sessions": FRESH, "penny_under": PENNY,
-            "counts": {"listed": int(len(names)), "scanned": scanned, "buys": len(buys), "sells": len(sells),
-                       "holding": sum(1 for r in results if r.get("holding")),
+            "counts": {"listed": int(len(names)), "scanned": scanned,
                        "us": int((names["market"] == "US").sum()), "otc": int(names["venue"].isin(["OTC", "no exchange"]).sum())},
-            "buys": buys[:TOP], "sells": sells[:TOP]}
+            "methods": methods}
 
 
 def run() -> dict:
@@ -254,7 +269,8 @@ def run() -> dict:
     doc = scan(names)
     doc["update"] = stats
     (store_dir() / "signals.json").write_text(json.dumps(doc), encoding="utf-8")
-    log.info("signal scan: %d scanned, %d current buys, %d current sells", doc["counts"]["scanned"], doc["counts"]["buys"], doc["counts"]["sells"])
+    log.info("signal scan: %d scanned; current buys by method: %s", doc["counts"]["scanned"],
+             ", ".join(f"{k} {v['n_buys']}" for k, v in sorted(doc["methods"].items())))
     return doc
 
 

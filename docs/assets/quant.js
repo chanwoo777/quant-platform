@@ -454,6 +454,8 @@
     src: (def = "close") => ({ key: "source", label: "Source", type: "select", options: SRC, def }),
     mult: (def, label = "Multiplier") => ({ key: "mult", label, type: "float", def, min: 0.1, max: 10, step: 0.1 }),
   };
+  // The buy / sell study's method names; they must match SIGNAL_METHODS (defined further down, used at runtime).
+  const SIGNAL_METHOD_NAMES = ["Candlesticks (Nison)", "Squeeze Momentum", "SuperTrend", "UT Bot Alerts", "WaveTrend", "Chandelier Exit", "Range Filter"];
   const STUDIES = [
     // --- trend ---
     { id: "ma", name: "Moving Average", group: "Trend", kind: "overlay", needs: "c",
@@ -491,10 +493,15 @@
       calc: (d, p) => { const k = ichimoku(d.high, d.low, d.close, p.conv, p.base, p.spanB, p.disp);
         return { lines: [{ name: "Span A", values: k.spanA, color: "s2" }, { name: "Span B", values: k.spanB, color: "s7" },
           { name: "Conversion", values: k.conversion, color: "s0" }, { name: "Base", values: k.base, color: "s1" }, { name: "Lagging", values: k.lagging, color: "muted" }], fill: [0, 1] }; } },
-    { id: "csig", name: "Buy / sell signals (candlesticks)", group: "Signals", kind: "overlay", needs: "hlc",
-      params: [{ key: "min", label: "Minimum score to act on", type: "int", def: 3, min: 1, max: 6 }],
-      label: (p) => `Buy/sell · score ≥ ${p.min}`,
-      calc: (d, p) => ({ lines: [], markers: candleSignals(d, { minScore: p.min, live: true }).actions }) },
+    { id: "csig", name: "Buy / sell signals (TradingView's top scripts and candlesticks)", group: "Signals", kind: "overlay", needs: "hlc",
+      params: [{ key: "method", label: "Method", type: "select", options: SIGNAL_METHOD_NAMES, def: "SuperTrend" },
+        { key: "min", label: "Minimum score to act on (candlesticks 3, scripts 2)", type: "int", def: 2, min: 1, max: 6 }],
+      label: (p) => `${p.method} · buy/sell`,
+      calc: (d, p) => {
+        const m = SIGNAL_METHODS.find((x) => x.name === p.method) || SIGNAL_METHODS[0];
+        const r = signalMethod(d, m.id, { minScore: m.id === "candles" ? Math.max(p.min, 3) : p.min, live: true });
+        return { lines: r.line ? [{ name: r.lineName, values: r.line, color: "good", dash: true }] : [], markers: r.actions, trades: r.trades, state: r.state };
+      } },
     { id: "supertrend", name: "Supertrend", group: "Trend", kind: "overlay", needs: "hlc", params: [{ key: "atr", label: "ATR length", type: "int", def: 10, min: 1, max: 500 }, P.mult(3, "Factor")],
       label: (p) => `Supertrend ${p.atr} ${p.mult}`,
       calc: (d, p) => { const s = supertrend(d.high, d.low, d.close, p.atr, p.mult);
@@ -1148,7 +1155,7 @@
     shooting_star: { name: "Shooting star", side: -1, bars: 1, weight: 1.5 },
     bear_harami: { name: "Bearish harami", side: -1, bars: 2, weight: 1 },
   };
-  const SIGNAL_DEFAULTS = { minScore: 3, atrStop: 3, volMult: 1.2, rsiLow: 40, rsiHigh: 60, live: false };
+  const SIGNAL_DEFAULTS = { minScore: 3, atrStop: 3, volMult: 1.2, rsiLow: 40, rsiHigh: 60, live: false, rr: 2 };
 
   /** Patterns completed at bar i (ids of CANDLE_PATTERNS), given the indicator arrays in k. */
   function patternsAt(i, k) {
@@ -1218,7 +1225,14 @@
         if (!prev || prev.score < sig.score) byBar.set(j, sig);  // several patterns on one bar: the strongest counts
       }
     }
-    const actions = [], trades = [];
+    return Object.assign({ signals, setups }, runPositions(d, k, byBar, o));
+  }
+
+  /** One long-only position through the bars: buy on a buy signal (score >= minScore), sell on a sell signal or a
+   * close under the chandelier stop (highest high since entry − atrStop ATR). Each buy records its entry, its
+   * initial stop and a target at reward:risk o.rr (2:1 by default), as on TradingView's Long Position tool. */
+  function runPositions(d, k, byBar, o) {
+    const n = d.close.length, H = d.high, C = d.close, actions = [], trades = [];
     let pos = null;
     for (let j = 0; j < n; j++) {
       const s = byBar.get(j);
@@ -1230,30 +1244,169 @@
         if (exit) {
           const ret = C[j] / pos.price - 1;
           actions.push({ i: j, time: d.time[j], side: "sell", price: C[j], reason: exit.reason, text: exit.text, pattern: exit.sig ? exit.sig.name : null,
-            score: exit.sig ? exit.sig.score : null, grade: exit.sig ? exit.sig.grade : null, pending: !!(o.live && j === n - 1), ret });
-          trades.push({ entry: pos.time, exit: d.time[j], entryPrice: pos.price, exitPrice: C[j], ret, bars: j - pos.i, reason: exit.reason });
+            score: exit.sig ? exit.sig.score : null, grade: exit.sig ? exit.sig.grade : null, pending: !!(o.live && j === n - 1), ret,
+            entryPrice: pos.price, entryTime: pos.time, entryI: pos.i, hitTarget: pos.hit });
+          trades.push({ entry: pos.time, exit: d.time[j], entryPrice: pos.price, exitPrice: C[j], ret, bars: j - pos.i, reason: exit.reason,
+            stop: pos.stop0, target: pos.target, entryI: pos.i, exitI: j, hitTarget: pos.hit });
           pos = null;
           continue;
         }
         pos.high = Math.max(pos.high, H[j]);
+        if (H[j] >= pos.target) pos.hit = true;
         if (isNum(k.atr[j])) pos.stop = Math.max(pos.stop, pos.high - o.atrStop * k.atr[j]);
       } else if (s && s.side > 0 && s.score >= o.minScore && isNum(k.atr[j])) {
-        pos = { i: j, time: d.time[j], price: C[j], high: H[j], stop: H[j] - o.atrStop * k.atr[j] };
+        const stop = H[j] - o.atrStop * k.atr[j], risk = C[j] - stop;
+        pos = { i: j, time: d.time[j], price: C[j], high: H[j], stop, stop0: stop, target: C[j] + o.rr * Math.max(risk, 0), hit: false };
         actions.push({ i: j, time: d.time[j], side: "buy", price: C[j], reason: "pattern", text: s.reasons.join("; "), pattern: s.name, score: s.score, grade: s.grade,
-          pending: s.pending, stop: pos.stop });
+          pending: s.pending, stop, target: pos.target });
       }
     }
-    if (pos) trades.push({ entry: pos.time, exit: null, entryPrice: pos.price, exitPrice: C[n - 1], ret: C[n - 1] / pos.price - 1, bars: n - 1 - pos.i, reason: "open" });
+    if (pos) trades.push({ entry: pos.time, exit: null, entryPrice: pos.price, exitPrice: C[n - 1], ret: C[n - 1] / pos.price - 1, bars: n - 1 - pos.i, reason: "open",
+      stop: pos.stop0, target: pos.target, entryI: pos.i, exitI: null, hitTarget: pos.hit });
     const closed = trades.filter((t) => t.exit);
     const first = actions.length ? actions[0].i : n - 1;
-    const stats = { trades: closed.length, winRate: closed.length ? closed.filter((t) => t.ret > 0).length / closed.length : NaN,
+    const wins = closed.filter((t) => t.ret > 0), losses = closed.filter((t) => t.ret <= 0);
+    const gain = sum(wins.map((t) => t.ret)), loss = -sum(losses.map((t) => t.ret));
+    const stats = { trades: closed.length, winRate: closed.length ? wins.length / closed.length : NaN,
       avgRet: closed.length ? mean(closed.map((t) => t.ret)) : NaN, total: trades.reduce((m, t) => m * (1 + t.ret), 1) - 1,
-      buyHold: C[n - 1] / C[first] - 1, since: d.time[first] };
+      buyHold: C[n - 1] / C[first] - 1, since: d.time[first], profitFactor: loss > 0 ? gain / loss : wins.length ? Infinity : NaN,
+      best: closed.length ? Math.max(...closed.map((t) => t.ret)) : NaN, worst: closed.length ? Math.min(...closed.map((t) => t.ret)) : NaN };
     const last = actions[actions.length - 1] || null;
-    const state = { inPosition: !!pos, last, stop: pos ? pos.stop : null, entry: pos ? { time: pos.time, price: pos.price } : null,
-      barsSince: last ? n - 1 - last.i : null, rsi: k.rsi[n - 1], close: C[n - 1] };
-    return { signals, actions, trades, setups, stats, state };
+    const state = { inPosition: !!pos, last, stop: pos ? pos.stop : null, target: pos ? pos.target : null, entry: pos ? { time: pos.time, price: pos.price } : null,
+      open: pos ? C[n - 1] / pos.price - 1 : null, barsSince: last ? n - 1 - last.i : null, rsi: k.rsi[n - 1], close: C[n - 1] };
+    return { actions, trades, stats, state };
   }
+
+  // --- TradingView's most-used buy / sell scripts (by likes, December 2026), re-implemented from their
+  // published Pine logic: Squeeze Momentum [LazyBear], SuperTrend [KivancOzbilgic], UT Bot Alerts [QuantNomad],
+  // WaveTrend [LazyBear], Chandelier Exit [everget], Range Filter [DonovanWall]. Each returns buy[] and sell[]
+  // flags per bar and, where the script draws one, its trailing line; runPositions trades them like the patterns.
+  const crossUp = (a, b, i) => i > 0 && isNum(a[i]) && isNum(b[i]) && isNum(a[i - 1]) && isNum(b[i - 1]) && a[i] > b[i] && a[i - 1] <= b[i - 1];
+  const crossDown = (a, b, i) => crossUp(b, a, i);
+  /** SuperTrend 10, 3 (ATR on hl2): buy when the trend flips up, sell when it flips down. */
+  function supertrendSignals(d, period = 10, factor = 3) {
+    const st = supertrend(d.high, d.low, d.close, period, factor), n = d.close.length;
+    const buy = st.dir.map((x, i) => i > 0 && x === -1 && st.dir[i - 1] === 1), sell = st.dir.map((x, i) => i > 0 && x === 1 && st.dir[i - 1] === -1);
+    return { buy, sell, line: st.line.map((v, i) => (st.dir[i] === -1 ? v : null)), lineName: "SuperTrend", lineUp: st.line.map((v, i) => (st.dir[i] === 1 ? v : null)), n };
+  }
+  /** UT Bot Alerts, key value 1, ATR 10: an ATR trailing stop; buy when the close crosses above it, sell below. */
+  function utBot(d, key = 1, period = 10) {
+    const C = d.close, a = atr(d.high, d.low, C, period), n = C.length, stop = new Array(n).fill(null);
+    const buy = new Array(n).fill(false), sell = new Array(n).fill(false);
+    for (let i = 1; i < n; i++) {
+      if (!isNum(a[i])) continue;
+      const loss = key * a[i], prev = isNum(stop[i - 1]) ? stop[i - 1] : 0, src = C[i], src1 = C[i - 1];
+      stop[i] = src > prev && src1 > prev ? Math.max(prev, src - loss) : src < prev && src1 < prev ? Math.min(prev, src + loss) : src > prev ? src - loss : src + loss;
+      buy[i] = src > stop[i] && crossUp(C, stop, i);
+      sell[i] = src < stop[i] && crossDown(C, stop, i);
+    }
+    return { buy, sell, line: stop.map((v, i) => (isNum(v) && v < C[i] ? v : null)), lineName: "UT Bot stop", lineUp: stop.map((v, i) => (isNum(v) && v >= C[i] ? v : null)) };
+  }
+  /** Chandelier Exit 22, 3 on closes: long and short ATR stops; buy when price breaks above the short stop. */
+  function chandelierExit(d, length = 22, mult = 3) {
+    const C = d.close, n = C.length, a = atr(d.high, d.low, C, length), hh = highest(C, length), ll = lowest(C, length);
+    const ls = new Array(n).fill(null), ss = new Array(n).fill(null), dir = new Array(n).fill(1);
+    const buy = new Array(n).fill(false), sell = new Array(n).fill(false);
+    for (let i = 0; i < n; i++) {
+      if (!isNum(a[i]) || !isNum(hh[i]) || !isNum(ll[i])) { dir[i] = i ? dir[i - 1] : 1; continue; }
+      let l1 = hh[i] - mult * a[i], s1 = ll[i] + mult * a[i];
+      const lp = isNum(ls[i - 1]) ? ls[i - 1] : l1, sp = isNum(ss[i - 1]) ? ss[i - 1] : s1;
+      if (i > 0 && C[i - 1] > lp) l1 = Math.max(l1, lp);
+      if (i > 0 && C[i - 1] < sp) s1 = Math.min(s1, sp);
+      ls[i] = l1; ss[i] = s1;
+      dir[i] = C[i] > sp ? 1 : C[i] < lp ? -1 : (i ? dir[i - 1] : 1);
+      buy[i] = i > 0 && dir[i] === 1 && dir[i - 1] === -1;
+      sell[i] = i > 0 && dir[i] === -1 && dir[i - 1] === 1;
+    }
+    return { buy, sell, line: ls.map((v, i) => (dir[i] === 1 ? v : null)), lineName: "Chandelier long stop", lineUp: ss.map((v, i) => (dir[i] === -1 ? v : null)) };
+  }
+  /** WaveTrend 10, 21 on hlc3: buy when WT1 crosses above WT2 under −53 (oversold), sell when it crosses below over 53. */
+  function waveTrend(d, chan = 10, avg = 21, level = 53) {
+    const ap = d.close.map((c, i) => (d.high[i] + d.low[i] + c) / 3), esa = ema(ap, chan);
+    const dd = ema(ap.map((x, i) => Math.abs(x - esa[i])), chan);
+    const ci = ap.map((x, i) => (dd[i] ? (x - esa[i]) / (0.015 * dd[i]) : null)), wt1 = ema(ci, avg), wt2 = sma(wt1, 4);
+    const buy = wt1.map((_, i) => crossUp(wt1, wt2, i) && wt1[i] < -level), sell = wt1.map((_, i) => crossDown(wt1, wt2, i) && wt1[i] > level);
+    return { buy, sell, osc: { wt1, wt2 } };
+  }
+  /** Squeeze Momentum (LazyBear, BB 20 × 2, KC 20 × 1.5 on true range): buy when the squeeze fires with momentum
+   * above zero; sell when momentum turns down (the histogram's colour changes, Carter's exit) or fires below zero. */
+  function squeezeMomentum(d, len = 20, bbMult = 2, kcMult = 1.5) {
+    const C = d.close, H = d.high, L = d.low, n = C.length, basis = sma(C, len), dev = rollingStd(C, len, 0), tr = trueRange(H, L, C, true), rm = sma(tr, len);
+    const hh = highest(H, len), ll = lowest(L, len);
+    const x = C.map((c, i) => (isNum(hh[i]) && isNum(ll[i]) && isNum(basis[i]) ? c - ((hh[i] + ll[i]) / 2 + basis[i]) / 2 : null));
+    const val = new Array(n).fill(null), on = new Array(n).fill(false), off = new Array(n).fill(false);
+    for (let i = 0; i < n; i++) {
+      if (isNum(basis[i]) && isNum(dev[i]) && isNum(rm[i])) {
+        const ub = basis[i] + bbMult * dev[i], lb = basis[i] - bbMult * dev[i], uk = basis[i] + kcMult * rm[i], lk = basis[i] - kcMult * rm[i];
+        on[i] = lb > lk && ub < uk; off[i] = lb < lk && ub > uk;
+      }
+      if (i >= len - 1 && x.slice(i - len + 1, i + 1).every(isNum)) {  // ta.linreg(x, len, 0): the fitted value at the last bar
+        const w = x.slice(i - len + 1, i + 1), mx = (len - 1) / 2, my = mean(w);
+        let sxy = 0, sxx = 0;
+        w.forEach((y, t) => { sxy += (t - mx) * (y - my); sxx += (t - mx) ** 2; });
+        val[i] = my + (sxy / sxx) * (len - 1 - mx);
+      }
+    }
+    const fire = (i) => i > 0 && off[i] && on[i - 1];
+    const buy = val.map((v, i) => fire(i) && v > 0);
+    const sell = val.map((v, i) => i > 1 && isNum(v) && ((fire(i) && v < 0) || (v > 0 && v < val[i - 1] && val[i - 1] >= val[i - 2])));
+    return { buy, sell, osc: { val, on, off } };
+  }
+  /** Range Filter, period 100, multiplier 3 (DonovanWall / guikroth "Range Filter Buy and Sell"): buy on the first
+   * bar the close is above a rising filter after a bearish run, sell on the mirror. */
+  function rangeFilter(d, per = 100, mult = 3) {
+    const x = d.close, n = x.length, avrng = ema(x.map((v, i) => (i ? Math.abs(v - x[i - 1]) : null)), per), r = ema(avrng, per * 2 - 1).map((v) => (isNum(v) ? v * mult : null));
+    const filt = new Array(n).fill(null), buy = new Array(n).fill(false), sell = new Array(n).fill(false);
+    let up = 0, down = 0, cond = 0;
+    for (let i = 0; i < n; i++) {
+      if (!isNum(r[i])) continue;
+      const p = isNum(filt[i - 1]) ? filt[i - 1] : 0;
+      filt[i] = x[i] > p ? (x[i] - r[i] < p ? p : x[i] - r[i]) : (x[i] + r[i] > p ? p : x[i] + r[i]);
+      if (isNum(filt[i - 1])) {
+        up = filt[i] > filt[i - 1] ? up + 1 : filt[i] < filt[i - 1] ? 0 : up;
+        down = filt[i] < filt[i - 1] ? down + 1 : filt[i] > filt[i - 1] ? 0 : down;
+      }
+      const moved = i > 0 && x[i] !== x[i - 1];
+      const longC = x[i] > filt[i] && up > 0 && moved, shortC = x[i] < filt[i] && down > 0 && moved;
+      buy[i] = longC && cond === -1; sell[i] = shortC && cond === 1;
+      cond = longC ? 1 : shortC ? -1 : cond;
+    }
+    return { buy, sell, line: filt, lineName: "Range filter" };
+  }
+  const SIGNAL_METHODS = [
+    { id: "candles", name: "Candlesticks (Nison)", by: "Steve Nison's reversal patterns, Bulkowski weights", likes: null },
+    { id: "squeeze", name: "Squeeze Momentum", by: "LazyBear", likes: "119K", fn: squeezeMomentum },
+    { id: "supertrend", name: "SuperTrend", by: "KivancOzbilgic", likes: "87K", fn: supertrendSignals },
+    { id: "utbot", name: "UT Bot Alerts", by: "QuantNomad", likes: "64K", fn: utBot },
+    { id: "wavetrend", name: "WaveTrend", by: "LazyBear", likes: "62K", fn: waveTrend },
+    { id: "chandelier", name: "Chandelier Exit", by: "everget", likes: "31K", fn: chandelierExit },
+    { id: "rangefilter", name: "Range Filter", by: "DonovanWall", likes: "6K", fn: rangeFilter },
+  ];
+  /** Buy / sell signals from any of SIGNAL_METHODS, in candleSignals' shape (plus `line` for trailing-stop methods).
+   * Script signals score 2, plus 1 for volume at least volMult × its 20-day average and 1 for the side of the 200-day
+   * average that trades with the main trend; they act at score 2 or more unless opts.minScore says otherwise. */
+  function signalMethod(d, id = "candles", opts = {}) {
+    if (id === "candles") return Object.assign(candleSignals(d, opts), { method: "candles" });
+    const m = SIGNAL_METHODS.find((x) => x.id === id);
+    if (!m) throw new Error(`unknown signal method ${id}`);
+    const o = Object.assign({}, SIGNAL_DEFAULTS, { minScore: 2 }, opts), n = d.close.length, C = d.close, V = d.volume;
+    const k = { atr: atr(d.high, d.low, C, 14), sma200: sma(C, 200), rsi: rsi(C, 14), vol20: V ? sma(V, 20) : null };
+    const raw = m.fn(d), byBar = new Map(), signals = [];
+    for (let j = 1; j < n; j++) {
+      const side = raw.buy[j] ? 1 : raw.sell[j] ? -1 : 0;
+      if (!side) continue;
+      const reasons = [`${m.name} ${side > 0 ? "buy" : "sell"} signal`];
+      let score = 2;
+      const avgVol = V ? k.vol20[j - 1] : null;
+      if (isNum(avgVol) && avgVol > 0 && V[j] >= o.volMult * avgVol) { score += 1; reasons.push(`volume ${(V[j] / avgVol).toFixed(1)}× its 20-day average`); }
+      if (isNum(k.sma200[j]) && (side > 0 ? C[j] > k.sma200[j] : C[j] < k.sma200[j])) { score += 1; reasons.push(side > 0 ? "above the 200-day average (with the main trend)" : "below the 200-day average (with the main trend)"); }
+      const sig = { i: j, time: d.time[j], id, name: m.name, side, score, grade: score >= 4 ? "Strong" : score >= 3 ? "Moderate" : "Weak", reasons, price: C[j], pending: !!(o.live && j === n - 1) };
+      signals.push(sig);
+      byBar.set(j, sig);
+    }
+    return Object.assign(runPositions(d, k, byBar, o), { signals, setups: [], method: id, line: raw.line || null, lineName: raw.lineName || null });
+  }
+
 
   const Q = { TD, isNum, mean, std, variance, covariance, invert, ols, returns, sma, rollingStd, rsi, bollinger, align,
     weekKey, weeklyFactors, riskStats, maxDrawdown, valueAt, shiftIso, returnSince, correlationMatrix, clusterOrder, pairStats,
@@ -1265,7 +1418,8 @@
     adf, EG_CRITICAL, egVerdict, halfLife, pairSse, hedgeRatio, findPairs, pairsBacktest, seriesStats, pairsGrid,
     CREDIT_GRADES, CREDIT_FACTORS, SMALL_REVENUE_KRW, creditRatios, factorGrade, creditScore, gradeLabel,
     portfolioSummary, exposure, portfolioHistory,
-    CANDLE_PATTERNS, SIGNAL_DEFAULTS, patternsAt, candleSignals };
+    CANDLE_PATTERNS, SIGNAL_DEFAULTS, patternsAt, candleSignals, runPositions, SIGNAL_METHODS, signalMethod,
+    supertrendSignals, utBot, chandelierExit, waveTrend, squeezeMomentum, rangeFilter };
   if (typeof module !== "undefined" && module.exports) module.exports = Q;
   else root.Q = Q;
 })(typeof window !== "undefined" ? window : globalThis);

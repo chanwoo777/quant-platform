@@ -1124,14 +1124,18 @@ function withAlpha(hex, a) {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 const ANY_BARS = { close: [], high: [], low: [], volume: [] };  // chip state before a page's prices arrive
+let kindSeq = 0;  // unique ids for the method pickers
 function indicatorChipsHtml(d) {
   const fit = (i) => (i.id === "volume" ? !!d.volume : i.id === "csig" ? !!(d.high && d.low && (d.open || d.close)) : Q.indicatorFits(i, d));
   return [["Overlays", "overlay"], ["Oscillators", "pane"]].map(([label, kind]) => `<div class="control"><span class="label">${label}</span>
     <div class="chips" data-ind="${kind}">${[...(kind === "pane" ? [PANE_VOLUME] : [SIGNALS_CHIP]), ...Q.INDICATORS.filter((i) => i.kind === kind && !i.intraday)].map((i) =>
       `<button type="button" class="chip${S_IND.has(i.id) && fit(i) ? " on" : ""}" data-v="${i.id}"${fit(i) ? ""
-        : ' disabled style="opacity:.45" title="Needs high/low prices or volume, which are kept for the deep-tier stocks; open the Live chart for TradingView\'s version"'}>${esc(i.name)}</button>`).join("")}</div></div>`).join("");
+        : ' disabled style="opacity:.45" title="Needs high/low prices or volume, which are kept for the deep-tier stocks; open the Live chart for TradingView\'s version"'}>${esc(i.name)}</button>`).join("")}</div></div>`).join("")
+    + `<div class="control"><label for="sig-method-${kindSeq}">Signal method</label><select class="sig-method" id="sig-method-${kindSeq++}">${Q.SIGNAL_METHODS.map((m) =>
+      `<option value="${m.id}"${m.id === signalMethodId() ? " selected" : ""}>${esc(m.name)}${m.likes ? ` · ${m.likes} ♥` : ""}</option>`).join("")}</select></div>`;
 }
 function bindIndicatorChips(root, redraw) {
+  root.querySelectorAll("select.sig-method").forEach((sel) => sel.addEventListener("change", () => { store.set("signalMethod", sel.value); redraw(); }));
   root.querySelectorAll("[data-ind] .chip").forEach((b) => b.addEventListener("click", () => {
     const id = b.dataset.v;
     S_IND.has(id) ? S_IND.delete(id) : S_IND.add(id);
@@ -1144,24 +1148,85 @@ function bindIndicatorChips(root, redraw) {
 /** The last daily candle is still forming when it is dated today (the visitor's date): CNBC adds today's bar once
  * the market opens. A candle from an earlier day is final. */
 const formingToday = (times) => String(times[times.length - 1]).slice(0, 10) === new Date().toLocaleDateString("en-CA");
-/** Buy markers (▲ under the candle's low) and sell markers (▼ over its high) from Q.candleSignals, the
- * long-only position's entries and exits; hovering one shows the pattern, its score and why it fired. */
-function signalTraces(d, from) {
-  const res = Q.candleSignals(d, { live: formingToday(d.time) });
-  const c = pal(), pad = (i) => (d.high[i] - d.low[i]) * 0.35 + d.close[i] * 0.004;
+/** The buy / sell method the charts and lists use (Q.SIGNAL_METHODS), saved per visitor. */
+const signalMethodId = () => Util.oneOf(store.get("signalMethod", "candles"), Q.SIGNAL_METHODS.map((m) => m.id), "candles");
+const methodName = (id) => (Q.SIGNAL_METHODS.find((m) => m.id === id) || {}).name || id;
+/** Everything the price chart draws for the buy / sell method: buy arrows under the candle's low and sell arrows over its
+ * high (hover: why, entry, profit), a line from each buy to its sell labelled with the trade's profit, the method's
+ * own trailing line (SuperTrend, UT Bot, Chandelier, Range Filter), and for an open trade its entry, stop and 2:1
+ * target as zones, like TradingView's Long Position tool. */
+function signalOverlay(d, from, to) {
+  const method = signalMethodId(), res = Q.signalMethod(d, method, { live: formingToday(d.time) });
+  const c = pal(), pad = (i) => (d.high[i] - d.low[i]) * 0.35 + d.close[i] * 0.004, dp = (v) => num(v, v >= 1000 ? 0 : 2);
   const pick = (side) => res.actions.filter((a) => a.side === side && a.time >= from);
-  const text = (a) => `<b>${a.side === "buy" ? tr("Buy signal") : tr("Sell signal")}</b>${a.pending ? ` (${tr("today, not final until the close")})` : ""}<br>`
-    + `${a.pattern ? `${esc(tr(a.pattern))} · ${esc(tr(a.grade))} (${tr("score")} ${a.score})<br>` : `${esc(tr("Stop"))}<br>`}`
-    + `${esc(a.text).replace(/; /g, "<br>")}${a.side === "sell" && ok(a.ret) ? `<br>${tr("Trade")}: ${pct(a.ret)}` : ""}`;
+  const text = (a) => {
+    const head = `<b>${a.side === "buy" ? tr("Buy signal") : tr("Sell signal")}</b> · ${esc(tr(methodName(method)))}${a.pending ? ` (${tr("today, not final until the close")})` : ""}`;
+    const what = a.pattern ? `${esc(tr(a.pattern))} · ${esc(tr(a.grade))} (${tr("score")} ${a.score})` : esc(tr("Stop"));
+    const money = a.side === "buy" ? `${tr("Entry")} ${dp(a.price)} · ${tr("Stop")} ${dp(a.stop)} · ${tr("Target")} ${dp(a.target)}`
+      : `${tr("Bought")} ${esc(a.entryTime)} ${tr("at")} ${dp(a.entryPrice)} → ${tr("sold at")} ${dp(a.price)}: <b>${pct(a.ret)}</b>`;
+    return `${head}<br>${what}<br>${money}<br>${esc(a.text).replace(/; /g, "<br>")}`;
+  };
   const mk = (side) => {
     const list = pick(side), buy = side === "buy";
     return { type: "scatter", mode: "markers+text", name: buy ? "Buy signal" : "Sell signal", x: list.map((a) => a.time),
       y: list.map((a) => (buy ? d.low[a.i] - pad(a.i) : d.high[a.i] + pad(a.i))),
-      text: list.map(() => (buy ? "BUY" : "SELL")), textposition: buy ? "bottom center" : "top center",
-      textfont: { size: 10, color: buy ? c.good : c.bad }, hovertext: list.map(text), hoverinfo: "text",
+      text: list.map((a) => (buy ? "BUY" : `SELL ${pct(a.ret)}`)), textposition: buy ? "bottom center" : "top center",
+      textfont: { size: 10, color: list.map((a) => (buy ? c.good : a.ret > 0 ? c.good : c.bad)) }, hovertext: list.map(text), hoverinfo: "text",
       marker: { symbol: buy ? "triangle-up" : "triangle-down", size: 12, color: buy ? c.good : c.bad, line: { width: 1, color: c.surface } } };
   };
-  return [mk("buy"), mk("sell")];
+  const traces = [];
+  const k0 = Math.max(0, d.time.findIndex((t) => t >= from));
+  if (res.line) traces.push({ type: "scatter", mode: "lines", name: tr(res.lineName || methodName(method)), x: d.time.slice(k0), y: res.line.slice(k0),
+    line: { color: c.good, width: 1.3, dash: "dot" }, connectgaps: false, hovertemplate: "%{y:,.2f}" });
+  // each closed trade: entry to exit, green if it made money
+  for (const t of res.trades.filter((t) => t.exit && t.exit >= from)) {
+    traces.push({ type: "scatter", mode: "lines", x: [t.entry, t.exit], y: [t.entryPrice, t.exitPrice], showlegend: false, hoverinfo: "skip",
+      line: { color: t.ret > 0 ? c.good : c.bad, width: 2, dash: "dash" } });
+  }
+  traces.push(mk("buy"), mk("sell"));
+  const shapes = [], annotations = [], open = res.trades.find((t) => !t.exit);
+  if (open && to >= open.entry) {
+    const x0 = open.entry, x1 = to, now = d.close[d.close.length - 1], stop = ok(res.state.stop) ? res.state.stop : open.stop;  // the trailing stop as of now
+    shapes.push({ type: "rect", xref: "x", yref: "y", x0, x1, y0: open.entryPrice, y1: open.target, fillcolor: c.good, opacity: 0.1, line: { width: 0 }, layer: "below" },
+      { type: "rect", xref: "x", yref: "y", x0, x1, y0: Math.min(stop, open.entryPrice), y1: Math.max(stop, open.entryPrice), fillcolor: stop < open.entryPrice ? c.bad : c.good, opacity: 0.1, line: { width: 0 }, layer: "below" });
+    const lbl = (y, t, color) => annotations.push({ x: x1, y, xref: "x", yref: "y", text: t, showarrow: false, xanchor: "left", font: { size: 10, color }, bgcolor: c.surface });
+    lbl(open.target, `${tr("Target")} ${dp(open.target)} (${pct(open.target / open.entryPrice - 1)})`, c.good);
+    lbl(open.entryPrice, `${tr("Entry")} ${dp(open.entryPrice)} · ${tr("now")} ${pct(now / open.entryPrice - 1)}`, c.ink);
+    lbl(stop, `${tr("Stop")} ${dp(stop)} (${pct(stop / open.entryPrice - 1)}${stop > open.entryPrice ? `, ${tr("locked in")}` : ""})`, stop > open.entryPrice ? c.good : c.bad);
+  }
+  return { traces, shapes, annotations, res, method };
+}
+/** TradingView-style strategy tester under the chart: the chosen method's trades on this stock, and how every
+ * method would have done on the same candles. */
+function signalSummary(el, d, sig) {
+  let box = el.nextElementSibling;
+  if (!box || !box.classList.contains("sig-summary")) { box = document.createElement("div"); box.className = "sig-summary"; el.after(box); }
+  const all = Q.SIGNAL_METHODS.map((m) => ({ m, r: m.id === sig.method ? sig.res : Q.signalMethod(d, m.id) }));
+  const s = sig.res.stats, open = sig.res.trades.find((t) => !t.exit), last = sig.res.trades.filter((t) => t.exit).slice(-6).reverse();
+  const dp = (v) => num(v, v >= 1000 ? 0 : 2);
+  box.innerHTML = `<div class="grid g5" style="margin-top:8px">
+      ${kpi(`${tr(methodName(sig.method))}: ${tr("closed trades")}`, String(s.trades), ok(s.winRate) ? `${pct(s.winRate, 0, false)} ${tr("profitable")}` : "")}
+      ${kpi("Average trade", `<span class="${tone(s.avgRet)}">${pct(s.avgRet)}</span>`, ok(s.best) ? `${tr("best")} ${pct(s.best)} · ${tr("worst")} ${pct(s.worst)}` : "")}
+      ${kpi("All trades together", `<span class="${tone(s.total)}">${pct(s.total)}</span>`, `${tr("buy and hold")} ${pct(s.buyHold)}`)}
+      ${kpi("Profit factor", s.profitFactor === Infinity ? "∞" : num(s.profitFactor, 2), "gains ÷ losses")}
+      ${kpi("Open trade", open ? `<span class="${tone(open.ret)}">${pct(open.ret)}</span>` : "–",
+        open ? `${tr("bought")} ${esc(open.entry)} ${tr("at")} ${dp(open.entryPrice)} · ${tr("stop")} ${dp(sig.res.state.stop)} · ${tr("target")} ${dp(open.target)}` : tr("no position now"))}
+    </div>
+    <details><summary>${esc(tr("Recent trades and every method compared on this stock"))}</summary>
+    <div class="grid g2">
+      <div>${table([{ h: "Bought", f: (t) => `${esc(t.entry)} · ${dp(t.entryPrice)}` }, { h: "Sold", f: (t) => `${esc(t.exit)} · ${dp(t.exitPrice)}` },
+        { h: "Profit", r: 1, f: (t) => `<span class="${tone(t.ret)}">${pct(t.ret)}</span>` }, { h: "Why sold", f: (t) => esc(tr(t.reason === "stop" ? "stop" : "sell signal")) },
+        { h: "Target reached", f: (t) => (t.hitTarget ? "✓" : "–") }], last, { empty: "No closed trade in this history." })}</div>
+      <div>${table([{ h: "Method", f: (x) => `${esc(tr(x.m.name))}${x.m.likes ? ` <span class="muted">${esc(x.m.likes)} ♥</span>` : ""}` },
+        { h: "Trades", r: 1, f: (x) => String(x.r.stats.trades) }, { h: "Won", r: 1, f: (x) => pct(x.r.stats.winRate, 0, false) },
+        { h: "Avg", r: 1, f: (x) => `<span class="${tone(x.r.stats.avgRet)}">${pct(x.r.stats.avgRet)}</span>` },
+        { h: "Together", r: 1, f: (x) => `<span class="${tone(x.r.stats.total)}">${pct(x.r.stats.total)}</span>` }], all,
+      { rowClass: (x) => (x.m.id === sig.method ? "on" : "") })}</div>
+    </div>
+    <p class="caption">Each trade buys at the signal day's close and sells at the close of the sell signal or when the price closes under the chandelier stop
+      (highest high since entry − 3 ATR). The target is twice the distance from entry to the first stop (2:1), shown for reference: trades aren't
+      closed at it. No costs, dividends or slippage; about two years of candles. ♥ = likes on TradingView. Past results on one stock say little about the next trade.</p>
+    </details>`;
 }
 /** Price chart with the selected indicators. d = {time, open?, high?, low?, close, volume?} over the
  * full history (indicators warm up on it), drawn from `span`. extra(x) adds traces on the price axis. */
@@ -1188,7 +1253,8 @@ function indicatorChart(el, d, span, { candles = false, height = 560, extra = nu
     }
   }
   if (extra) traces.push(...extra(x));
-  if (candles && S_IND.has("csig") && d.open && d.high && d.low) traces.push(...signalTraces(d, x[0]));
+  const sig = candles && S_IND.has("csig") && d.open && d.high && d.low ? signalOverlay(d, x[0], x[x.length - 1]) : null;
+  if (sig) traces.push(...sig.traces);
   const n = panes.length, paneH = n ? Math.min(0.2, 0.56 / n) : 0, total = paneH * n;
   const lay = { xaxis: dateAxis({ rangeslider: { visible: false }, ...(rangebreaks ? { rangebreaks: [{ bounds: ["sat", "mon"] }, { values: missingWeekdays(x) }] } : {}) }),
     yaxis: yaxis({ domain: [total + (n ? 0.03 : 0), 1] }), shapes: [...shapes] };
@@ -1212,7 +1278,13 @@ function indicatorChart(el, d, span, { candles = false, height = 560, extra = nu
     if (out.range) lay[key].range = out.range;
     (out.levels || []).forEach((lv) => lay.shapes.push({ type: "line", xref: "paper", x0: 0, x1: 1, yref: ax, y0: lv, y1: lv, line: { color: c.axis, width: 1, dash: "dot" } }));
   });
+  if (sig) {
+    lay.shapes.push(...sig.shapes); lay.annotations = sig.annotations; lay.margin = { l: 8, r: 150, t: 36, b: 28 };
+    lay.xaxis.range = [x[0], x[x.length - 1]];  // labels sit in the right margin; the dates stop at the last candle
+  }
   plot(el, traces, layout(height + 95 * Math.max(0, n - 1), lay));
+  if (sig) signalSummary(el, d, sig);
+  else if (el.nextElementSibling && el.nextElementSibling.classList.contains("sig-summary")) el.nextElementSibling.remove();
 }
 
 // ====================================================================================================
