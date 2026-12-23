@@ -63,5 +63,6 @@ Out of scope:
   between runs in a draft release, encrypted (AES-256). In the two workflows that publish, the jobs
   that install third-party packages can't write to the repository, and the jobs that can write install
   nothing. The secrets (the OpenDART key, the encryption key and the owner's alert addresses) are given
-  only to the steps that need them, and never to pull requests. `tests/test_cloud_nightly.py` checks these
+  only to the steps that need them, from a GitHub environment that only the main branch can use, and never
+  to pull requests. `tests/test_cloud_nightly.py` checks these
   rules. The other workflows are read-only and use no secrets.

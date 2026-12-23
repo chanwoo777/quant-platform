@@ -152,6 +152,8 @@ def test_workflows_pin_their_actions_and_keep_keys_from_pull_requests():
         if "secrets." in text:
             assert "pull_request" not in triggers and "push" not in triggers, name
         for job in doc["jobs"].values():
+            if "secrets." in json.dumps(job):
+                assert job.get("environment") == "nightly", f"{name}: keys are only for the main branch's environment"
             for step in job["steps"]:
                 assert "${{" not in step.get("run", ""), f"{name}: a value is pasted into a script instead of passed as a variable"
 

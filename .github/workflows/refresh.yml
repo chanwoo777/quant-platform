@@ -26,6 +26,7 @@ jobs:
   refresh:
     if: github.repository == 'chanwoo777/quant-platform' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment: nightly  # holds the keys; GitHub gives them to the main branch only
     timeout-minutes: 30
     permissions:
       contents: read

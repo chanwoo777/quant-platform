@@ -81,6 +81,7 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.done != 'true'
     runs-on: ubuntu-latest
+    environment: nightly  # holds the keys; GitHub gives them to the main branch only
     timeout-minutes: 300
     permissions:
       contents: read
@@ -213,6 +214,7 @@ jobs:
     needs: [prepare, build, publish]
     if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || (needs.publish.result == 'success' && needs.prepare.outputs.rehearsal == 'true'))
     runs-on: ubuntu-latest
+    environment: nightly  # holds the keys; GitHub gives them to the main branch only
     timeout-minutes: 5
     permissions:
       contents: read
