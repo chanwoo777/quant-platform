@@ -61,7 +61,8 @@ def test_scan_ranks_current_buys_and_flags_penny_and_otc():
     names = pd.DataFrame([{"symbol": "BIGCO", "name": "Big Co", "venue": "NYSE", "market": "US"},
                           {"symbol": "TINY", "name": "Tiny", "venue": "OTC", "market": "US"},
                           {"symbol": "QUIET", "name": "Quiet", "venue": "Nasdaq", "market": "US"}])
-    doc = signals.scan(names, store_of(BIGCO=BUY, TINY=penny, QUIET=flat(len(BUY))))
+    store = store_of(BIGCO=BUY, TINY=penny, QUIET=flat(len(BUY)))
+    doc = signals.scan(names, store, now=evening(store))
     assert doc["counts"]["scanned"] == 3 and set(doc["methods"]) == {"candles", "squeeze", "supertrend", "utbot", "wavetrend", "chandelier", "rangefilter"}
     cand = doc["methods"]["candles"]
     assert cand["n_buys"] == 2 and cand["holding"] == 2
@@ -113,36 +114,56 @@ def listed(*syms, market="US", venue="NYSE"):
     return pd.DataFrame([{"symbol": s, "name": s, "venue": venue, "market": market} for s in syms])
 
 
+def evening(store, days=0):
+    """That many weekdays after the store's last day, once New York and Seoul have closed."""
+    d = (pd.bdate_range(store["close"].index[-1], periods=days + 1)[-1] + pd.Timedelta(days=1)).date()
+    return datetime(d.year, d.month, d.day, 0, tzinfo=timezone.utc)
+
+
+def blank(store, rows, syms):
+    for f in signals.FIELDS:
+        store[f].loc[store[f].index[-rows:], syms] = float("nan")
+
+
 def no_engine(batch):
     return {"results": {}, "holding": {"candles": len(batch)}}
 
 
-def test_scan_refuses_when_most_stocks_miss_the_latest_close():
+def test_scan_refuses_when_most_stocks_are_days_behind():
     # 19 December: the connection dropped, 177 of 15,800 stocks had the new close, and week-old signals looked current
     syms = [f"S{i:02d}" for i in range(20)]
     store = store_of(**{s: flat(150) for s in syms})
-    for f in signals.FIELDS:
-        store[f].loc[store[f].index[-1], syms[2:]] = float("nan")
-    with pytest.raises(signals.StalePrices, match="10% of US stocks"):
-        signals.scan(listed(*syms), store, engine=no_engine)
+    blank(store, 4, syms[2:])
+    with pytest.raises(signals.StalePrices, match="4 weekdays behind"):
+        signals.scan(listed(*syms), store, engine=no_engine, now=evening(store))
+    whole = store_of(**{s: flat(150) for s in syms})  # and when nothing new arrived at all
+    with pytest.raises(signals.StalePrices, match="5 weekdays behind"):
+        signals.scan(listed(*syms), whole, engine=no_engine, now=evening(whole, days=5))
+
+
+def test_a_newest_day_yahoo_has_not_filled_yet_is_left_for_the_next_run():
+    syms = [f"S{i:02d}" for i in range(20)]
+    store = store_of(**{s: flat(150) for s in syms})
+    blank(store, 1, syms[4:])  # Yahoo shows the newest candle for a few stocks first
+    doc = signals.scan(listed(*syms), store, engine=no_engine, now=evening(store))
+    assert doc["as_of"] == f"{store['close'].index[-2]:%Y-%m-%d}" and doc["counts"]["scanned"] == 20
+    assert doc["sessions"]["US"] == {"date": doc["as_of"], "coverage": 1.0, "behind": 1, "used": True}
 
 
 def test_a_stock_without_the_latest_close_is_left_out():
     syms = [f"S{i:02d}" for i in range(20)]
     store = store_of(**{s: flat(150) for s in syms})
-    for f in signals.FIELDS:
-        store[f].loc[store[f].index[-1], "S07"] = float("nan")
-    doc = signals.scan(listed(*syms), store, engine=no_engine)
+    blank(store, 1, "S07")
+    doc = signals.scan(listed(*syms), store, engine=no_engine, now=evening(store))
     assert doc["counts"]["scanned"] == 19 and doc["sessions"]["US"]["coverage"] == 0.95
     assert doc["as_of"] == f"{store['close'].index[-1]:%Y-%m-%d}"
 
 
-def test_another_exchange_that_falls_short_is_left_out_not_the_whole_scan():
+def test_another_exchange_that_falls_behind_is_left_out_not_the_whole_scan():
     kr = [f"00{i}.KS" for i in range(4)]
     store = store_of(AAA=flat(150), **{s: flat(150) for s in kr})
-    for f in signals.FIELDS:
-        store[f].loc[store[f].index[-1], kr[1:]] = float("nan")
-    doc = signals.scan(pd.concat([listed("AAA"), listed(*kr, market="Korea", venue="KSC")]), store, engine=no_engine)
+    blank(store, 4, kr[1:])
+    doc = signals.scan(pd.concat([listed("AAA"), listed(*kr, market="Korea", venue="KSC")]), store, engine=no_engine, now=evening(store))
     assert doc["counts"]["scanned"] == 1 and doc["sessions"]["KS"]["used"] is False
 
 

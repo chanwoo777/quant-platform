@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import json
 import logging
-import math
 import os
 import re
 import shutil
@@ -48,7 +47,8 @@ US_TICKER = re.compile(r"^[A-Z]{1,5}(-[A-Z]{1,2})?$")
 # trend signals on cent-wide moves, sub-penny quotes and stocks that barely trade.
 SHELL = re.compile(r"acquisition|blank check|spac|capital merger|merger corp", re.I)
 MIN_PRICE, MIN_ADV = 0.01, 5_000.0
-MIN_COVERAGE = 0.9  # share of an exchange's stocks that need its latest close (a normal night has 93-100%)
+MIN_COVERAGE = 0.9  # share of an exchange's stocks that need a day's close for it to count (a normal day has 93-100%)
+MAX_BEHIND = 2  # weekdays that day may trail the last finished one: Yahoo leaves the newest candle blank for hours, plus a holiday
 MAX_BAD_BARS = 3  # more impossible candles than this (a close above the high, say): the history is downloaded again
 # When each market's daily candle is final (local time, with room for the closing auction and the data feed).
 CLOSES = {"US": ("America/New_York", 16.5), "Canada": ("America/Toronto", 16.5), "Europe": ("Europe/Berlin", 18.5),
@@ -57,7 +57,7 @@ CLOSES = {"US": ("America/New_York", 16.5), "Canada": ("America/Toronto", 16.5),
 
 
 class StalePrices(RuntimeError):
-    """Too few stocks have the latest close, so a scan would show old signals as current."""
+    """The last day most stocks have a close for is too old, so a scan would show old signals as current."""
 
 
 def rankable(row: dict) -> bool:
@@ -249,19 +249,24 @@ def exchange_of(sym: str) -> str:
 
 
 def latest_sessions(names: pd.DataFrame, close: pd.DataFrame, now: datetime) -> dict[str, dict]:
-    """Per exchange: its latest finished session, and the share of its stocks (OTC ones aside, which may go days
-    without a trade) that have that close. A few stray prices on a holiday do not make a session."""
+    """Per exchange: the newest finished day that MIN_COVERAGE of its stocks have a close for (OTC ones aside, which
+    may go days without a trade), and how many weekdays that is behind. Every stock is scanned as of that day, so a
+    newest day only some of them have yet is left for the next run."""
     info = names[names["symbol"].isin(close.columns)]
     out = {}
     for exchange, g in info.groupby(info["symbol"].map(exchange_of)):
         listed = g.loc[~g["venue"].isin(["OTC", "no exchange"]), "symbol"].tolist() or g["symbol"].tolist()
-        have = close.loc[close.index <= final_date(g["market"].iloc[0], now), listed].tail(10).notna()
+        final = final_date(g["market"].iloc[0], now)
+        have = close.loc[close.index <= final, listed].tail(10).notna()
         live = have.loc[:, have.any()]
         if not len(live.columns):
             continue
-        count = live.sum(axis=1)
-        session = count[count >= math.ceil(0.005 * len(live.columns))].index.max()
-        out[exchange] = {"session": session, "coverage": float(count[session] / len(live.columns)), "stocks": int(len(live.columns))}
+        share = live.mean(axis=1)
+        covered = share[share >= MIN_COVERAGE]
+        session = covered.index.max() if len(covered) else share.idxmax()
+        behind = int(np.busday_count(session.date(), final.date()))
+        out[exchange] = {"session": session, "coverage": float(share[session]), "stocks": int(len(live.columns)), "behind": behind,
+                         "ok": bool(len(covered)) and behind <= MAX_BEHIND}
     return out
 
 
@@ -307,18 +312,20 @@ def rank(rows: list[dict], side: str) -> list[dict]:
 
 def scan(names: pd.DataFrame, store: dict[str, pd.DataFrame] | None = None, engine=run_engine, chunk: int = 1500,
          now: datetime | None = None) -> dict:
-    """Every method on every stock that has its exchange's latest close and enough candles -> per method, the best
-    current buys and sells. Raises StalePrices when too few US stocks have that close; another exchange that falls
-    short is left out."""
+    """Every method on every stock with its exchange's latest covered day and enough candles -> per method, the best
+    current buys and sells. Raises StalePrices when that day is too old for the US; another exchange that falls behind
+    is left out."""
     store = store or {f: load(f) for f in FIELDS}
     sessions = latest_sessions(names, store["close"], now or datetime.now(timezone.utc))
     us = sessions.get("")
-    if us and us["coverage"] < MIN_COVERAGE:
-        raise StalePrices(f"only {us['coverage']:.0%} of US stocks have the {us['session']:%Y-%m-%d} close; keeping the last scan")
+    if us and not us["ok"]:
+        raise StalePrices(f"the last day {us['coverage']:.0%} of US stocks have a close for is {us['session']:%Y-%m-%d}, {us['behind']} weekdays behind; "
+                          "keeping the last scan")
     for ex, x in sessions.items():
-        if x["coverage"] < MIN_COVERAGE:
-            log.warning("signal scan: .%s left out, %.0f%% of its %d stocks have the %s close", ex, 100 * x["coverage"], x["stocks"], f"{x['session']:%Y-%m-%d}")
-    current = {ex: x["session"] for ex, x in sessions.items() if x["coverage"] >= MIN_COVERAGE}
+        if not x["ok"]:
+            log.warning("signal scan: .%s left out: %.0f%% of its %d stocks reach %s, %d weekdays behind", ex, 100 * x["coverage"], x["stocks"],
+                        f"{x['session']:%Y-%m-%d}", x["behind"])
+    current = {ex: x["session"] for ex, x in sessions.items() if x["ok"]}
     broken = set(broken_symbols(store))
     info = names.set_index("symbol")
     results: dict[str, list[dict]] = {}
@@ -358,7 +365,7 @@ def scan(names: pd.DataFrame, store: dict[str, pd.DataFrame] | None = None, engi
     last = us["session"] if us else max(current.values(), default=pd.NaT)
     return {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "as_of": f"{last:%Y-%m-%d}" if pd.notna(last) else None, "fresh_sessions": FRESH, "penny_under": PENNY,
-            "sessions": {ex or "US": {"date": f"{x['session']:%Y-%m-%d}", "coverage": round(x["coverage"], 3), "used": ex in current}
+            "sessions": {ex or "US": {"date": f"{x['session']:%Y-%m-%d}", "coverage": round(x["coverage"], 3), "behind": x["behind"], "used": x["ok"]}
                          for ex, x in sorted(sessions.items())},
             "counts": {"listed": int(len(names)), "scanned": scanned,
                        "us": int((names["market"] == "US").sum()), "otc": int(names["venue"].isin(["OTC", "no exchange"]).sum())},
