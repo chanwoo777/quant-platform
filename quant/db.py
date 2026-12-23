@@ -116,8 +116,9 @@ def upsert(
     if update_cols is None:
         update_cols = [c for c in rows[0] if c not in conflict_cols and c != "id"]
 
-    # Stay well under SQLite's / Postgres' bound-parameter limits.
-    chunk_size = max(1, 30_000 // max(len(rows[0]), 1))
+    # Stay well under SQLite's / Postgres' bound-parameter limits. Columns with a default (created_at, active...)
+    # are bound for every row even when the rows leave them out, so count the table's columns, not the rows'.
+    chunk_size = max(1, 30_000 // max(len(rows[0]), len(table.columns)))
     for start in range(0, len(rows), chunk_size):
         stmt = insert(table).values(list(rows[start : start + chunk_size]))
         if update_cols:

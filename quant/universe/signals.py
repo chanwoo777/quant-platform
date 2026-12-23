@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -23,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -49,6 +51,7 @@ SHELL = re.compile(r"acquisition|blank check|spac|capital merger|merger corp",
 MIN_PRICE, MIN_ADV = 0.01, 5_000.0
 MIN_COVERAGE = 0.9  # share of an exchange's stocks that need a day's close for it to count (a normal day has 93-100%)
 MAX_BEHIND = 2  # weekdays that day may trail the last finished one: Yahoo leaves the newest candle blank for hours, plus a holiday
+WORKERS = max(1, min(4, (os.cpu_count() or 2) // 2))  # Node.js processes at once; half the processors stay free
 MAX_BAD_BARS = 3  # more impossible candles than this (a close above the high, say): the history is downloaded again
 # When each market's daily candle is final (local time, with room for the closing auction and the data feed).
 CLOSES = {"US": ("America/New_York", 16.5), "Canada": ("America/Toronto", 16.5), "Europe": ("Europe/Berlin", 18.5),
@@ -212,7 +215,7 @@ def update(symbols: list[str], full_period: str = "15mo", refresh_period: str = 
     fresh = fetch(old, refresh_period) if old else {f: pd.DataFrame() for f in FIELDS}
     # A split or dividend re-adjusts past prices: those symbols are fetched again in full, or old and new
     # candles would not line up and fake a pattern.
-    from quant.universe.prices import rebased_symbols
+    from quant.universe.prices import merge_fresh, rebased_symbols
 
     rebased = rebased_symbols(stored["close"], fresh["close"]) if len(fresh["close"].columns) else []
     for f in FIELDS:
@@ -222,8 +225,7 @@ def update(symbols: list[str], full_period: str = "15mo", refresh_period: str = 
     for f in FIELDS:
         df = stored[f]
         for add in (full[f], fresh[f]):
-            if len(add.columns):
-                df = add.combine_first(df) if len(df.columns) else add  # fresh values win over stored ones
+            df = merge_fresh(add, df)  # fresh values win over stored ones
         df = df[[c for c in df.columns if c in keep]]
         if len(df):
             df = df.loc[df.index >= df.index.max() - pd.Timedelta(days=int(KEEP_DAYS * 1.45))]
@@ -273,17 +275,28 @@ def latest_sessions(names: pd.DataFrame, close: pd.DataFrame, now: datetime) -> 
 def series_for(store: dict[str, pd.DataFrame], sym: str, session: pd.Timestamp | None = None) -> dict | None:
     """One stock's last KEEP_DAYS rows as the engine's {time, open, high, low, close, volume}, or None. With
     `session`, later (unfinished) candles are left out and a stock without that session's close gives None."""
-    df = pd.DataFrame({f: store[f][sym] for f in FIELDS if sym in store[f].columns}).dropna(subset=["open", "high", "low", "close"])
-    if session is not None:
-        df = df.loc[df.index <= session]
-        if not len(df) or df.index[-1] != session:
-            return None
-    if len(df) < MIN_BARS or (df["close"] <= 0).any():
+    cols = {f: store[f][sym] for f in FIELDS if sym in store[f].columns}
+    if not {"open", "high", "low", "close"} <= set(cols):
         return None
-    df = df.tail(KEEP_DAYS)
-    out = {"time": [f"{t:%Y-%m-%d}" for t in df.index]}
+    index = cols["close"].index
+    if not all(c.index.equals(index) for c in cols.values()):
+        for c in cols.values():
+            index = index.union(c.index)
+        cols = {f: c.reindex(index) for f, c in cols.items()}
+    # Plain arrays: this runs for 16,000 stocks, and a DataFrame for each took longer than the signal engine.
+    data = {f: c.to_numpy(dtype=float) for f, c in cols.items()}
+    keep = ~np.isnan(np.stack([data[f] for f in ("open", "high", "low", "close")])).any(axis=0)
+    if session is not None:
+        keep &= np.asarray(index <= session)
+    rows = np.flatnonzero(keep)
+    if not len(rows) or (session is not None and index[rows[-1]] != session):
+        return None
+    if len(rows) < MIN_BARS or (data["close"][rows] <= 0).any():
+        return None
+    rows = rows[-KEEP_DAYS:]
+    out: dict = {"time": np.datetime_as_string(index.to_numpy()[rows], unit="D").tolist()}
     for f in FIELDS:
-        out[f] = [round(float(x), 6) if np.isfinite(x) else None for x in df[f].to_numpy()] if f in df else None
+        out[f] = [round(x, 6) if math.isfinite(x) else None for x in data[f][rows].tolist()] if f in data else None
     return out
 
 
@@ -342,12 +355,15 @@ def scan(names: pd.DataFrame, store: dict[str, pd.DataFrame] | None = None, engi
         return adv_cache[sym]
 
     syms = [s for s in info.index if s in store["close"].columns and exchange_of(s) in current and s not in broken]
-    for i in range(0, len(syms), chunk):
+
+    def work(i: int) -> tuple[int, dict]:
         batch = [{"s": s, "d": d} for s in syms[i:i + chunk] if (d := series_for(store, s, current[exchange_of(s)]))]
-        scanned += len(batch)
-        if not batch:
-            continue
-        out = engine(batch)
+        return len(batch), engine(batch) if batch else {}
+
+    with ThreadPoolExecutor(WORKERS) as pool:  # each batch is its own Node.js process
+        done = list(pool.map(work, range(0, len(syms), chunk)))
+    for n_batch, out in done:
+        scanned += n_batch
         for method, n in out.get("holding", {}).items():
             holding[method] = holding.get(method, 0) + n
         for method, rows in out.get("results", {}).items():

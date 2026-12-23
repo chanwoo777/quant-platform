@@ -101,6 +101,19 @@ def rebased_symbols(stored: pd.DataFrame, fresh: pd.DataFrame, tolerance: float 
     return list(drift[drift > tolerance].index)
 
 
+def merge_fresh(fresh: pd.DataFrame, stored: pd.DataFrame) -> pd.DataFrame:
+    """fresh.combine_first(stored): fresh values win, stored ones fill the gaps. combine_first works through the
+    columns one at a time, which takes minutes per table for 16,000 stocks; this does the whole table at once."""
+    if not len(stored.columns):
+        return fresh
+    if not len(fresh.columns):
+        return stored
+    index = stored.index.union(fresh.index)
+    columns = stored.columns.union(fresh.columns)
+    new = fresh.reindex(index=index, columns=columns)
+    return new.where(new.notna(), stored.reindex(index=index, columns=columns))
+
+
 def update(symbols: list[str], full_period: str = "2y", refresh_period: str = "1mo", prune: bool = True) -> dict:
     """Bring the store up to date for ``symbols``. With ``prune`` (the daily refresh),
     symbols no longer in the universe are dropped; without it, others are kept."""
@@ -120,7 +133,7 @@ def update(symbols: list[str], full_period: str = "2y", refresh_period: str = "1
         df = df.loc[:, [c for c in df.columns if c in keep and c not in rebased]]
         if len(fresh[f].columns):
             upd = fresh[f].loc[:, [c for c in fresh[f].columns if c not in rebased]]
-            df = upd.combine_first(df) if len(df.columns) else upd
+            df = merge_fresh(upd, df)
         if len(full[f].columns):
             df = df.drop(columns=[c for c in full[f].columns if c in df.columns])
             df = pd.concat([df, full[f]], axis=1) if len(df.columns) else full[f]

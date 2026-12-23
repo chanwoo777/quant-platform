@@ -104,6 +104,36 @@ def test_rebased_symbols_detects_split_but_not_last_bar_revision():
     assert prices.rebased_symbols(stored, fresh) == ["A"]
 
 
+def test_merge_fresh_matches_combine_first():
+    days = pd.bdate_range("2026-01-05", periods=4)
+    stored = pd.DataFrame({"B": [1.0, 2.0, 3.0], "A": [4.0, np.nan, 6.0]}, index=days[:3])
+    fresh = pd.DataFrame({"C": [7.0, 8.0], "B": [np.nan, 9.0]}, index=days[2:])
+    pd.testing.assert_frame_equal(prices.merge_fresh(fresh, stored), fresh.combine_first(stored), check_freq=False, check_like=True)
+    assert prices.merge_fresh(fresh, stored).loc[days[2], "B"] == 3.0  # a blank new value keeps the stored one
+    empty = pd.DataFrame()
+    assert prices.merge_fresh(empty, stored) is stored and prices.merge_fresh(fresh, empty) is fresh
+
+
+def test_a_large_batch_that_leaves_out_default_columns_can_be_saved(tmp_path):
+    from sqlalchemy import create_engine, func, select
+    from sqlalchemy.orm import Session
+
+    from quant.db import upsert
+    from quant.models import utcnow
+    from quant.universe.models import Instrument
+    from quant.universe.refresh import INSTRUMENT_FIELDS
+
+    engine = create_engine(f"sqlite:///{tmp_path / 't.db'}")
+    Instrument.__table__.create(engine)
+    # ETFs are saved without `active`: the database layer still binds its default for every row.
+    rows = [dict(dict.fromkeys(INSTRUMENT_FIELDS), symbol=f"E{i}", name="x", asset_class="etf", region="us", market="US ETFs", updated_at=utcnow())
+            for i in range(3500)]
+    with Session(engine) as s:
+        upsert(s, Instrument, rows, ["symbol"])
+        assert s.scalar(select(func.count()).select_from(Instrument)) == 3500
+    engine.dispose()
+
+
 def test_illiquid_etfs_rechecked_weekly(tmp_path, monkeypatch):
     import json
 
