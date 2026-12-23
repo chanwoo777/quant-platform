@@ -60,7 +60,8 @@ Out of scope:
   are exact jsDelivr versions loaded with Subresource Integrity.
 - The nightly export runs in GitHub Actions (`.github/workflows/nightly.yml`) and publishes only the built
   site (`data/site`) to the `gh-pages` branch: no logs, keys or raw API responses. Its working data is kept
-  between runs in a draft release, encrypted (AES-256). The two workflows that publish can write to the
-  repository; that token and the secrets (the OpenDART key, the encryption key and the owner's alert
-  addresses) are given only to the steps that need them, and never to pull requests. The other workflows
-  are read-only and use no secrets.
+  between runs in a draft release, encrypted (AES-256). In the two workflows that publish, the jobs
+  that install third-party packages can't write to the repository, and the jobs that can write install
+  nothing. The secrets (the OpenDART key, the encryption key and the owner's alert addresses) are given
+  only to the steps that need them, and never to pull requests. `tests/test_cloud_nightly.py` checks these
+  rules. The other workflows are read-only and use no secrets.

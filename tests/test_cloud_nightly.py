@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sqlite3
 from datetime import datetime, timezone
@@ -120,3 +121,44 @@ def test_a_failed_channel_sends_nothing_and_says_so_without_the_address(monkeypa
 def test_the_alert_schedule_matches_the_workflow():
     text = (Path(__file__).parents[1] / ".github" / "workflows" / "nightly.yml").read_text(encoding="utf-8")
     assert f'cron: "{alerts.RUN_AT.minute} {alerts.RUN_AT.hour} * * 1-5"' in text
+
+
+def workflows():
+    yaml = pytest.importorskip("yaml")
+    folder = Path(__file__).parents[1] / ".github" / "workflows"
+    return {f.name: yaml.safe_load(f.read_text(encoding="utf-8")) for f in folder.glob("*.yml")}
+
+
+def test_a_job_that_can_write_to_the_repository_never_runs_outside_code():
+    for name, doc in workflows().items():
+        for job_id, job in doc["jobs"].items():
+            rights = job.get("permissions", doc.get("permissions"))
+            assert isinstance(rights, dict), f"{name}: {job_id} doesn't say what it may do"
+            if "write" not in rights.values():
+                continue
+            for step in job["steps"]:
+                run = step.get("run", "")
+                assert not re.search(r"\bpip\b|\bnpm\b|\bnpx\b|\bcurl\b|quant\.(web|universe|scheduler|ingestion)", run), f"{name}: {job_id} runs outside code with write access"
+                assert "setup-" not in step.get("uses", ""), f"{name}: {job_id}"
+            assert "main" in job.get("if", "") or job.get("needs"), f"{name}: {job_id} would run for another branch"
+
+
+def test_workflows_pin_their_actions_and_keep_keys_from_pull_requests():
+    for name, doc in workflows().items():
+        text = json.dumps(doc["jobs"])
+        assert all(re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", u) for u in re.findall(r'"uses": "([^"]+)"', text)), name
+        triggers = doc.get("on", doc.get(True))  # YAML reads a bare `on` as true
+        assert "pull_request_target" not in triggers, name
+        if "secrets." in text:
+            assert "pull_request" not in triggers and "push" not in triggers, name
+        for job in doc["jobs"].values():
+            for step in job["steps"]:
+                assert "${{" not in step.get("run", ""), f"{name}: a value is pasted into a script instead of passed as a variable"
+
+
+def test_only_an_encrypted_file_can_be_uploaded(tmp_path, monkeypatch):
+    monkeypatch.setattr(cloud_state, "_run", lambda *a, **k: pytest.fail("nothing may be sent"))
+    plain = tmp_path / "quant.db"
+    plain.write_bytes(b"SQLite format 3")
+    with pytest.raises(RuntimeError, match="isn't encrypted"):
+        cloud_state.upload(plain)

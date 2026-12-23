@@ -4,6 +4,9 @@
 # prices, RSS -> Bing News for headlines, FinBERT -> lexicon for sentiment. The job patches the files already on
 # the gh-pages branch and commits on top; the nightly cycle's force-push replaces them with a full build. If the
 # nightly push lands while this job runs, the push here is rejected and the next run picks up from it.
+#
+# Security: `refresh` installs third-party packages and reads the internet, so it can't write to the repository;
+# `publish` can, so it installs nothing and only copies the refreshed data files.
 name: Refresh news and prices
 
 on:
@@ -13,8 +16,7 @@ on:
     - cron: "7,37 * * * *"
   workflow_dispatch:
 
-permissions:
-  contents: write  # push to gh-pages; the token is handed only to the push step
+permissions: {}  # each job asks for what it needs
 
 concurrency:
   group: site-refresh
@@ -22,9 +24,13 @@ concurrency:
 
 jobs:
   refresh:
-    if: github.repository == 'chanwoo777/quant-platform'
+    if: github.repository == 'chanwoo777/quant-platform' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      base: ${{ steps.base.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -61,6 +67,35 @@ jobs:
         env:
           DATA_DIR: ${{ runner.temp }}/quant-data
         run: python -m quant.web.cloud_refresh --site site
+
+      - name: Note which version of the site this builds on
+        id: base
+        run: echo "sha=$(git -C site rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: site-data
+          path: site/data
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    needs: refresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write  # push to gh-pages
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ needs.refresh.outputs.base }}  # so the push is refused if the nightly run published meanwhile
+          path: site
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: site-data
+          path: site/data
 
       - name: Publish
         env:
