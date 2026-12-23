@@ -1,0 +1,122 @@
+"""The nightly run on GitHub's servers: the encrypted working data (quant/cloud_state.py) and the alerts (quant/alerts.py)."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+from quant import alerts, cloud_state
+
+GPG = shutil.which("gpg") or Path(r"C:\Program Files\Git\usr\bin\gpg.exe").exists()
+KEY = "a-test-key-that-is-long-enough"
+
+
+@pytest.mark.skipif(not GPG, reason="needs gpg")
+def test_the_working_data_survives_a_round_trip_and_needs_its_key(tmp_path):
+    data = tmp_path / "data"
+    (data / "track").mkdir(parents=True)
+    (data / "logs").mkdir()
+    (data / "track" / "manifest.jsonl").write_bytes(b'{"date": "2026-12-21"}\n')
+    (data / "logs" / "scheduler.log").write_text("private")
+    db = sqlite3.connect(data / "quant.db")
+    db.execute("pragma journal_mode=wal")
+    db.execute("create table t (x)")
+    db.execute("insert into t values (42)")
+    db.commit()  # still open: the row is in the write-ahead log, not in quant.db
+    blob = tmp_path / "state.gpg"
+    cloud_state.pack(data, blob, KEY)
+    db.close()
+    assert b"manifest" not in blob.read_bytes() and b"SQLite" not in blob.read_bytes()
+
+    back = tmp_path / "back"
+    (back / "track").mkdir(parents=True)
+    (back / "track" / "old.parquet").write_text("from an older run")
+    with pytest.raises(RuntimeError):
+        cloud_state.unpack(blob, back, "the wrong key, also long enough")
+    assert (back / "track" / "old.parquet").exists()  # a failed restore changes nothing
+    assert cloud_state.unpack(blob, back, KEY) == ["quant.db", "track"]
+    con = sqlite3.connect(back / "quant.db")
+    assert con.execute("select x from t").fetchall() == [(42,)]
+    con.close()
+    assert (back / "track" / "manifest.jsonl").read_bytes() == b'{"date": "2026-12-21"}\n'
+    assert not (back / "track" / "old.parquet").exists() and not (back / "logs").exists()
+
+
+def test_only_finished_uploads_count_and_the_newest_comes_first():
+    release = {"assets": [{"name": "state-20261222T221700Z.gpg", "state": "uploaded"}, {"name": "state-20261224T221700Z.gpg", "state": "starter"},
+                          {"name": "state-20261223T221700Z.gpg", "state": "uploaded"}, {"name": "notes.txt", "state": "uploaded"}]}
+    assert [a["name"][6:14] for a in cloud_state._copies(release)] == ["20261223", "20261222"]
+    assert cloud_state._stamp(release["assets"][0]) == datetime(2026, 12, 22, 22, 17, tzinfo=timezone.utc)
+    assert cloud_state._copies(None) == []
+
+
+def row(s, method="candles", side="buy", date="2026-12-23", **kw):
+    return {"s": s, "side": side, "method": method, "date": date, "price": 100.0, "stop": 92.5, "bars_ago": 0} | kw
+
+
+def test_signals_on_chosen_stocks_are_grouped_and_sent_once():
+    fresh = [row("AAPL"), row("AAPL", "utbot"), row("TSLA", side="sell"), row("ZZZZ")]
+    title, text, keys, n = alerts.signal_message(fresh, [row("HCI"), row("UNP")], ["aapl", "TSLA"], set())
+    assert title == "2 new signals on your stocks" and n == 2
+    assert "AAPL buy signal at 100.00 (12-23): Candlesticks, UT Bot. Stop level 92.50" in text
+    assert "TSLA sell signal" in text and "ZZZZ" not in text and "HCI 100.00; UNP 100.00" in text and alerts.NOTE in text
+    title, text, again, n = alerts.signal_message(fresh, [row("HCI"), row("UNP")], ["AAPL", "TSLA"], keys)
+    assert title == "No new signals on your stocks" and not again and n == 0 and "AAPL" not in text
+    assert alerts.signal_message([*fresh, row("AAPL", "wavetrend")], [], ["AAPL"], keys)[3] == 1  # a new method is new
+
+
+def test_a_late_run_is_reported_for_one_window_only():
+    def utc(day, hour):
+        return datetime(2026, 12, day, hour, 30, tzinfo=timezone.utc)
+
+    stale, done = "2026-12-22T23:50:00+00:00", "2026-12-23T23:50:00+00:00"
+    assert not alerts.overdue(stale, utc(24, 2))  # Thursday 02:30: the retry may still be running
+    assert alerts.overdue(stale, utc(24, 8)) and not alerts.overdue(done, utc(24, 8))
+    assert not alerts.overdue(stale, utc(24, 16))
+    assert not alerts.overdue("2026-12-25T23:50:00+00:00", utc(27, 12))  # Sunday: Friday's run was the last one due
+
+
+def test_sending_uses_what_is_set_up_and_never_prints_the_details(monkeypatch, capsys, tmp_path):
+    seen = []
+
+    class Reply:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(alerts.urllib.request, "urlopen", lambda req, timeout: seen.append(json.loads(req.data)) or Reply())
+    assert alerts.send("Hi", "text", env={}) == [] and "not set up" in capsys.readouterr().out
+    folder = tmp_path / "signals"
+    folder.mkdir()
+    (folder / "fresh.json").write_text(json.dumps([row("SECRETCO")]))
+    (folder / "signals.json").write_text(json.dumps({"methods": {"candles": {"buys": [row("HCI"), row("OLD", bars_ago=2)]}}}))
+    monkeypatch.setenv("NTFY_TOPIC", "private-topic")
+    monkeypatch.setenv("ALERT_TICKERS", "SECRETCO")
+    monkeypatch.delenv("ALERT_EMAIL", raising=False)
+    assert alerts.main(["signals", "--data", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert "SECRETCO" not in out and "private-topic" not in out and "alert sent: phone" in out
+    assert seen[0]["topic"] == "private-topic" and "SECRETCO" in seen[0]["message"] and "OLD" not in seen[0]["message"]
+    alerts.main(["signals", "--data", str(tmp_path)])
+    assert seen[1]["title"] == "No new signals on your stocks"  # the first run remembered what it sent
+
+
+def test_a_failed_channel_sends_nothing_and_says_so_without_the_address(monkeypatch, capsys):
+    def refuse(*a, **k):
+        raise OSError("private-topic refused")
+
+    monkeypatch.setattr(alerts.urllib.request, "urlopen", refuse)
+    assert alerts.send("Hi", "text", env={"NTFY_TOPIC": "private-topic"}) == []
+    assert "private-topic" not in capsys.readouterr().out
+
+
+def test_the_alert_schedule_matches_the_workflow():
+    text = (Path(__file__).parents[1] / ".github" / "workflows" / "nightly.yml").read_text(encoding="utf-8")
+    assert f'cron: "{alerts.RUN_AT.minute} {alerts.RUN_AT.hour} * * 1-5"' in text

@@ -58,6 +58,9 @@ Out of scope:
   `pip-audit` on every push, and watched by Dependabot (`.github/dependabot.yml`), as are the GitHub
   Actions, which are pinned to commit SHAs. The site has no npm dependencies: its two browser libraries
   are exact jsDelivr versions loaded with Subresource Integrity.
-- Workflows have read-only permissions and use no secrets. The nightly export runs on the maintainer's
-  machine and publishes only the built site (`data/site`) to the `gh-pages` branch: no logs, keys or raw
-  API responses.
+- The nightly export runs in GitHub Actions (`.github/workflows/nightly.yml`) and publishes only the built
+  site (`data/site`) to the `gh-pages` branch: no logs, keys or raw API responses. Its working data is kept
+  between runs in a draft release, encrypted (AES-256). The two workflows that publish can write to the
+  repository; that token and the secrets (the OpenDART key, the encryption key and the owner's alert
+  addresses) are given only to the steps that need them, and never to pull requests. The other workflows
+  are read-only and use no secrets.

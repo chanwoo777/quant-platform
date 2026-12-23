@@ -354,6 +354,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sizing", choices=("vol_parity", "kelly"), default="vol_parity")
     parser.add_argument("--no-universe", action="store_true", help="skip the global universe refresh")
     parser.add_argument("--publish-site", action="store_true", help="after the daily cycle, publish the GitHub Pages site")
+    parser.add_argument("--build-site", action="store_true", help="after the daily cycle, build the site in data/site without pushing it (GitHub Actions)")
     parser.add_argument("--refresh", action="store_true", help="refresh headlines and deep-tier prices, republish the site, exit")
     args = parser.parse_args(argv)
     _configure_logging()
@@ -369,6 +370,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.run_now:
         try:
             daily_cycle(args.sizing, universe=not args.no_universe, publish_site=args.publish_site)
+            if args.build_site:
+                from quant.web.publish import prepare
+
+                prepare()
         except Exception:
             log.exception("daily cycle failed")
             return 1  # shows up as the task's "Last Run Result"

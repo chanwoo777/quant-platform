@@ -96,6 +96,21 @@ def check_calculations(repo: Path = ROOT, attempts: int = 2) -> None:
     raise RuntimeError(f"calculation tests failed, so the site was not published: {summary}\n{done.stdout[-3000:]}")
 
 
+def prepare(site_dir: Path | None = None) -> dict:
+    """Check the calculations and build the site without pushing it. On GitHub's servers the push is a separate
+    step, so the token that can write to the repository is never in the process that downloads data. Raises when
+    the parts the whole site rests on failed: the live site then keeps its last good data."""
+    from quant.config import get_settings
+
+    check_calculations()
+    stats = build(site_dir or get_settings().data_dir / "site")
+    broken = [s for s in ("context", "global", "meta") if s in stats["failed_steps"]]
+    if broken:
+        raise RuntimeError(f"the site was built without its main data ({', '.join(broken)}), so it isn't published")
+    log.info("site exported in %ss%s", stats["seconds"], f"; failed steps: {', '.join(stats['failed_steps'])}" if stats["failed_steps"] else "")
+    return stats
+
+
 def run(export: bool = True, site_dir: Path | None = None, quantum: bool = True, track_log: bool = True) -> str:
     """quantum=False / track_log=False: the intraday refresh republishes the last simulations and doesn't
     append to the signal log (both stay once a night)."""

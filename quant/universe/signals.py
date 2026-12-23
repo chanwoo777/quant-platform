@@ -378,6 +378,8 @@ def scan(names: pd.DataFrame, store: dict[str, pd.DataFrame] | None = None, engi
         rows = results.get(method, [])
         buys, sells = rank(rows, "buy"), rank(rows, "sell")
         methods[method] = {"buys": buys[:TOP], "sells": sells[:TOP], "n_buys": len(buys), "n_sells": len(sells), "holding": holding.get(method, 0)}
+    # For the alerts (quant/alerts.py), never published: every signal of the last two sessions, ranked or not.
+    newest = [{k: r.get(k) for k in ("s", "side", "date", "price", "stop")} | {"method": m} for m, rows in results.items() for r in rows if r["bars_ago"] <= 1]
     last = us["session"] if us else max(current.values(), default=pd.NaT)
     return {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "as_of": f"{last:%Y-%m-%d}" if pd.notna(last) else None, "fresh_sessions": FRESH, "penny_under": PENNY,
@@ -385,7 +387,7 @@ def scan(names: pd.DataFrame, store: dict[str, pd.DataFrame] | None = None, engi
                          for ex, x in sorted(sessions.items())},
             "counts": {"listed": int(len(names)), "scanned": scanned,
                        "us": int((names["market"] == "US").sum()), "otc": int(names["venue"].isin(["OTC", "no exchange"]).sum())},
-            "methods": methods}
+            "methods": methods, "newest": newest}
 
 
 def run() -> dict:
@@ -396,6 +398,7 @@ def run() -> dict:
     log.info("signal scan: prices stored for %(stored)d stocks (%(period)s refresh, %(rebased)d re-adjusted, %(repaired)d repaired)", stats)
     doc = scan(names)
     doc["update"] = stats
+    (store_dir() / "fresh.json").write_text(json.dumps(doc.pop("newest")), encoding="utf-8")
     (store_dir() / "signals.json").write_text(json.dumps(doc), encoding="utf-8")
     log.info("signal scan: %d scanned; current buys by method: %s", doc["counts"]["scanned"],
              ", ".join(f"{k} {v['n_buys']}" for k, v in sorted(doc["methods"].items())))

@@ -50,6 +50,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt -c requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cpu
 
+      - name: Alert the owner when the nightly run is overdue
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+          ALERT_EMAIL_PASSWORD: ${{ secrets.ALERT_EMAIL_PASSWORD }}
+        run: python quant/alerts.py late --site site
+
       - name: Refresh headlines and prices
         env:
           DATA_DIR: ${{ runner.temp }}/quant-data

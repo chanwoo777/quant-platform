@@ -1,0 +1,111 @@
+# The nightly cycle, on GitHub's servers: every market's prices, fundamentals, scores, the paper portfolio, Korean
+# statements, the signal scan, the quantum simulations and the signal log, then a full build of the site
+# (quant/scheduler.py). Its working data is kept encrypted between runs (quant/cloud_state.py), and the owner gets a
+# phone or email alert (quant/alerts.py). A run that fails publishes nothing: the site keeps its last good data.
+name: Nightly update
+
+on:
+  schedule:
+    # Monday to Friday after the US close: 07:17 in Seoul the next morning. The second one is a retry, for when GitHub
+    # drops the first or it failed; it stops at once when the first run already stored its data.
+    # quant/alerts.py (RUN_AT) knows the first time.
+    - cron: "17 22 * * 1-5"
+    - cron: "47 1 * * 2-6"
+  workflow_dispatch:
+
+permissions:
+  contents: write  # push gh-pages and store the working data; the token is handed only to the steps that need it
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  nightly:
+    if: github.repository == 'chanwoo777/quant-platform'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # the Changelog page is made from the commit history
+          persist-credentials: false
+
+      - name: Stop if an earlier run already did tonight's update
+        id: done
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: if python3 -m quant.cloud_state fresh --hours 3; then echo "yes=true" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        if: steps.done.outputs.yes != 'true'
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-quantum.txt
+            requirements-lock.txt
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        if: steps.done.outputs.yes != 'true'
+        with:
+          node-version: "24"
+
+      - name: Install dependencies
+        if: steps.done.outputs.yes != 'true'
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-quantum.txt -c requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cpu
+
+      - name: Restore the working data
+        if: steps.done.outputs.yes != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE_KEY: ${{ secrets.STATE_KEY }}
+        run: python -m quant.cloud_state pull
+
+      - name: Run the nightly cycle and build the site
+        if: steps.done.outputs.yes != 'true'
+        env:
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}
+        run: |
+          set -o pipefail
+          python -m quant.scheduler --run-now --build-site 2>&1 | grep --line-buffered -vE "delisted|ERROR +yfinance|Failed downloads?:"
+
+      - name: Publish the site
+        if: steps.done.outputs.yes != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          gh auth setup-git
+          python -m quant.web.publish --no-export
+
+      - name: Send the signal alerts
+        if: steps.done.outputs.yes != 'true'
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+          ALERT_EMAIL_PASSWORD: ${{ secrets.ALERT_EMAIL_PASSWORD }}
+          ALERT_TICKERS: ${{ secrets.ALERT_TICKERS }}
+        run: python quant/alerts.py signals --data data || echo "::warning::the alerts could not be sent"
+
+      - name: Store the working data for the next run
+        if: steps.done.outputs.yes != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE_KEY: ${{ secrets.STATE_KEY }}
+        run: python -m quant.cloud_state push
+
+      - name: Alert the owner that the run failed
+        if: failure() || cancelled()
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+          ALERT_EMAIL_PASSWORD: ${{ secrets.ALERT_EMAIL_PASSWORD }}
+        run: python3 quant/alerts.py failed --link "$RUN_URL"
