@@ -121,3 +121,17 @@ def test_refresh_updates_news_and_prices_then_republishes_without_nightly_steps(
     monkeypatch.setattr(scheduler, "site_publish", lambda **kw: seen.append(kw))
     scheduler.refresh_cycle()
     assert seen == ["heal", ("prices", "news"), "catch_up", {"quantum": False, "track_log": False}]
+
+
+def test_the_nightly_run_waits_for_the_network_and_gives_up_without_publishing(tmp_data, monkeypatch):
+    from quant import scheduler
+
+    tries = iter([False, False, True])
+    assert scheduler.wait_online(minutes=1, poll=0, check=lambda: next(tries))
+    assert not scheduler.wait_online(minutes=0, poll=0, check=lambda: False)
+    ran = []
+    monkeypatch.setattr(scheduler, "wait_online", lambda: False)
+    monkeypatch.setattr(scheduler, "_daily_cycle", lambda *a: ran.append(a))
+    with pytest.raises(RuntimeError, match="no internet"):
+        scheduler.daily_cycle()
+    assert not ran

@@ -34,6 +34,7 @@ import argparse
 import dataclasses
 import logging
 import os
+import socket
 import sys
 import time
 from contextlib import contextmanager
@@ -70,7 +71,44 @@ def daily_cycle(sizing: str = "vol_parity", universe: bool = True, publish_site:
     with job_lock("nightly", wait=45 * 60) as got:  # a refresh in progress finishes first
         if not got:
             log.warning("daily cycle: another job still holds the lock after 45 minutes; running anyway")
-        _daily_cycle(sizing, universe, publish_site)
+        with stay_awake():
+            if not wait_online():
+                raise RuntimeError("no internet connection after 15 minutes; nothing was updated or published")
+            _daily_cycle(sizing, universe, publish_site)
+
+
+@contextmanager
+def stay_awake():
+    """Ask Windows not to sleep while a job runs: after a timer wake it goes back to sleep within minutes."""
+    if sys.platform != "win32":
+        yield
+        return
+    import ctypes
+
+    continuous, system_required = 0x80000000, 0x00000001
+    ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint(continuous | system_required))
+    try:
+        yield
+    finally:
+        ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint(continuous))
+
+
+def online(host: str = "query1.finance.yahoo.com") -> bool:
+    try:
+        socket.create_connection((host, 443), timeout=10).close()
+        return True
+    except OSError:
+        return False
+
+
+def wait_online(minutes: float = 15, poll: float = 20.0, check=online) -> bool:
+    """Wi-Fi can take a while after a wake. On 19 December a run started without it and published old prices."""
+    deadline = time.monotonic() + minutes * 60
+    while not check():
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(poll)
+    return True
 
 
 def _daily_cycle(sizing: str, universe: bool, publish_site: bool) -> None:

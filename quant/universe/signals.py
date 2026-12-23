@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import json
 import logging
+import math
+import os
 import re
 import shutil
 import subprocess
@@ -24,6 +26,7 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -45,6 +48,16 @@ US_TICKER = re.compile(r"^[A-Z]{1,5}(-[A-Z]{1,2})?$")
 # trend signals on cent-wide moves, sub-penny quotes and stocks that barely trade.
 SHELL = re.compile(r"acquisition|blank check|spac|capital merger|merger corp", re.I)
 MIN_PRICE, MIN_ADV = 0.01, 5_000.0
+MIN_COVERAGE = 0.9  # share of an exchange's stocks that need its latest close (a normal night has 93-100%)
+MAX_BAD_BARS = 3  # more impossible candles than this (a close above the high, say): the history is downloaded again
+# When each market's daily candle is final (local time, with room for the closing auction and the data feed).
+CLOSES = {"US": ("America/New_York", 16.5), "Canada": ("America/Toronto", 16.5), "Europe": ("Europe/Berlin", 18.5),
+          "Japan": ("Asia/Tokyo", 16.0), "Korea": ("Asia/Seoul", 16.0), "Taiwan": ("Asia/Taipei", 14.5),
+          "China/HK": ("Asia/Hong_Kong", 16.75), "India": ("Asia/Kolkata", 16.0), "Australia": ("Australia/Sydney", 16.75)}
+
+
+class StalePrices(RuntimeError):
+    """Too few stocks have the latest close, so a scan would show old signals as current."""
 
 
 def rankable(row: dict) -> bool:
@@ -122,8 +135,24 @@ def load(field: str) -> pd.DataFrame:
     return df
 
 
-def save(field: str, df: pd.DataFrame) -> None:
-    df.sort_index().astype("float32").to_parquet(store_dir() / f"{field}.parquet")
+def save_all(tables: dict[str, pd.DataFrame]) -> None:
+    """Write every table beside the old one first, then swap them in together: a run cut off while saving used to
+    leave new opens and highs next to old closes, which fakes candles."""
+    for f, df in tables.items():
+        df.sort_index().astype("float32").to_parquet(store_dir() / f"{f}.parquet.new")
+    for f in tables:
+        os.replace(store_dir() / f"{f}.parquet.new", store_dir() / f"{f}.parquet")
+
+
+def broken_symbols(store: dict[str, pd.DataFrame], limit: int = MAX_BAD_BARS) -> list[str]:
+    """Symbols with more than `limit` impossible candles: a high under the open or close, or a low over them."""
+    close = store["close"]
+    if not len(close.columns):
+        return []
+    o, h, lo = (store[f].reindex(index=close.index, columns=close.columns) for f in ("open", "high", "low"))
+    bad = (h < close * 0.999) | (h < o * 0.999) | (lo > close * 1.001) | (lo > o * 1.001)
+    n = bad.sum()
+    return list(n[n > limit].index)
 
 
 def download(symbols: list[str], period: str, chunk: int = 200, pause: float = 1.0) -> dict[str, pd.DataFrame]:
@@ -141,9 +170,12 @@ def download(symbols: list[str], period: str, chunk: int = 200, pause: float = 1
             try:
                 data = yf.download(batch, period=period, interval="1d", auto_adjust=True, actions=False,
                                    progress=False, threads=True, group_by="column", timeout=30)
-                break
+                if len(batch) < 20 or not data.empty:
+                    break
+                log.warning("signal prices: batch %d came back empty; retrying", i // chunk)  # a lost connection
             except Exception as exc:
                 log.warning("signal prices: batch %d failed (%s); retrying", i // chunk, exc)
+            if attempt < 2:
                 time.sleep(10 * (attempt + 1))
         if data is None or data.empty:
             continue
@@ -163,9 +195,18 @@ def download(symbols: list[str], period: str, chunk: int = 200, pause: float = 1
     return out
 
 
-def update(symbols: list[str], full_period: str = "15mo", refresh_period: str = "5d", fetch=download) -> dict:
-    """New symbols get ~15 months, known ones the last 5 sessions; symbols no longer listed are dropped."""
+def update(symbols: list[str], full_period: str = "15mo", refresh_period: str = "5d", fetch=download, today=None) -> dict:
+    """New symbols get ~15 months, known ones the last 5 sessions (the last month after a gap in the runs);
+    symbols no longer listed are dropped and damaged histories are fetched again in full."""
     stored = {f: load(f) for f in FIELDS}
+    broken = broken_symbols(stored)
+    for f in FIELDS:
+        stored[f] = stored[f].drop(columns=[c for c in broken if c in stored[f].columns])
+    have = stored["close"].notna().sum(axis=1)
+    if len(have):  # 5 sessions no longer reach back to the last night most stocks were stored: leave no hole
+        full_night = have[have >= have.max() * 0.5].index.max()
+        if (pd.Timestamp(today or datetime.now().date()) - full_night).days > 5:
+            refresh_period = "1mo"
     known = set(stored["close"].columns)
     new, old = [s for s in symbols if s not in known], [s for s in symbols if s in known]
     fresh = fetch(old, refresh_period) if old else {f: pd.DataFrame() for f in FIELDS}
@@ -177,7 +218,7 @@ def update(symbols: list[str], full_period: str = "15mo", refresh_period: str = 
     for f in FIELDS:
         stored[f] = stored[f].drop(columns=[c for c in rebased if c in stored[f].columns])
     full = fetch(new + rebased, full_period) if new or rebased else {f: pd.DataFrame() for f in FIELDS}
-    keep = set(symbols)
+    keep, out = set(symbols), {}
     for f in FIELDS:
         df = stored[f]
         for add in (full[f], fresh[f]):
@@ -186,15 +227,52 @@ def update(symbols: list[str], full_period: str = "15mo", refresh_period: str = 
         df = df[[c for c in df.columns if c in keep]]
         if len(df):
             df = df.loc[df.index >= df.index.max() - pd.Timedelta(days=int(KEEP_DAYS * 1.45))]
-        save(f, df)
-    return {"symbols": len(symbols), "new": len(new), "refreshed": len(old), "rebased": len(rebased), "stored": int(len(stored["close"].columns))}
+        out[f] = df
+    save_all(out)
+    return {"symbols": len(symbols), "new": len(new) - len(broken), "refreshed": len(old), "rebased": len(rebased), "repaired": len(broken),
+            "period": refresh_period, "stored": int(len(out["close"].columns))}
 
 
 # --- the scan ---------------------------------------------------------------------------------------
 
-def series_for(store: dict[str, pd.DataFrame], sym: str) -> dict | None:
-    """One stock's last KEEP_DAYS rows as the engine's {time, open, high, low, close, volume}, or None."""
+def final_date(market: str, now: datetime) -> pd.Timestamp:
+    """The last date whose daily candle is final in this market: today only once its close has passed."""
+    tz, hour = CLOSES.get(market, CLOSES["US"])
+    local = now.astimezone(ZoneInfo(tz))
+    day = pd.Timestamp(local.date())
+    return day if local.hour + local.minute / 60 >= hour else day - pd.Timedelta(days=1)
+
+
+def exchange_of(sym: str) -> str:
+    """Yahoo's exchange suffix ("KS", "T", "L"); "" for the US. Exchanges keep their own holidays."""
+    return sym.rsplit(".", 1)[1] if "." in sym else ""
+
+
+def latest_sessions(names: pd.DataFrame, close: pd.DataFrame, now: datetime) -> dict[str, dict]:
+    """Per exchange: its latest finished session, and the share of its stocks (OTC ones aside, which may go days
+    without a trade) that have that close. A few stray prices on a holiday do not make a session."""
+    info = names[names["symbol"].isin(close.columns)]
+    out = {}
+    for exchange, g in info.groupby(info["symbol"].map(exchange_of)):
+        listed = g.loc[~g["venue"].isin(["OTC", "no exchange"]), "symbol"].tolist() or g["symbol"].tolist()
+        have = close.loc[close.index <= final_date(g["market"].iloc[0], now), listed].tail(10).notna()
+        live = have.loc[:, have.any()]
+        if not len(live.columns):
+            continue
+        count = live.sum(axis=1)
+        session = count[count >= math.ceil(0.005 * len(live.columns))].index.max()
+        out[exchange] = {"session": session, "coverage": float(count[session] / len(live.columns)), "stocks": int(len(live.columns))}
+    return out
+
+
+def series_for(store: dict[str, pd.DataFrame], sym: str, session: pd.Timestamp | None = None) -> dict | None:
+    """One stock's last KEEP_DAYS rows as the engine's {time, open, high, low, close, volume}, or None. With
+    `session`, later (unfinished) candles are left out and a stock without that session's close gives None."""
     df = pd.DataFrame({f: store[f][sym] for f in FIELDS if sym in store[f].columns}).dropna(subset=["open", "high", "low", "close"])
+    if session is not None:
+        df = df.loc[df.index <= session]
+        if not len(df) or df.index[-1] != session:
+            return None
     if len(df) < MIN_BARS or (df["close"] <= 0).any():
         return None
     df = df.tail(KEEP_DAYS)
@@ -227,9 +305,21 @@ def rank(rows: list[dict], side: str) -> list[dict]:
     return sorted(cur, key=lambda r: (-(r.get("score") or 0), r["bars_ago"], -win(r), -(r.get("adv") or 0)))
 
 
-def scan(names: pd.DataFrame, store: dict[str, pd.DataFrame] | None = None, engine=run_engine, chunk: int = 1500) -> dict:
-    """Every method on every stock with enough candles -> per method, the best current buys and sells."""
+def scan(names: pd.DataFrame, store: dict[str, pd.DataFrame] | None = None, engine=run_engine, chunk: int = 1500,
+         now: datetime | None = None) -> dict:
+    """Every method on every stock that has its exchange's latest close and enough candles -> per method, the best
+    current buys and sells. Raises StalePrices when too few US stocks have that close; another exchange that falls
+    short is left out."""
     store = store or {f: load(f) for f in FIELDS}
+    sessions = latest_sessions(names, store["close"], now or datetime.now(timezone.utc))
+    us = sessions.get("")
+    if us and us["coverage"] < MIN_COVERAGE:
+        raise StalePrices(f"only {us['coverage']:.0%} of US stocks have the {us['session']:%Y-%m-%d} close; keeping the last scan")
+    for ex, x in sessions.items():
+        if x["coverage"] < MIN_COVERAGE:
+            log.warning("signal scan: .%s left out, %.0f%% of its %d stocks have the %s close", ex, 100 * x["coverage"], x["stocks"], f"{x['session']:%Y-%m-%d}")
+    current = {ex: x["session"] for ex, x in sessions.items() if x["coverage"] >= MIN_COVERAGE}
+    broken = set(broken_symbols(store))
     info = names.set_index("symbol")
     results: dict[str, list[dict]] = {}
     holding: dict[str, int] = {}
@@ -238,15 +328,15 @@ def scan(names: pd.DataFrame, store: dict[str, pd.DataFrame] | None = None, engi
 
     def adv_of(sym: str) -> float | None:
         if sym not in adv_cache:
-            close = store["close"][sym].dropna().tail(20)
+            close = store["close"][sym].dropna().loc[:current[exchange_of(sym)]].tail(20)
             vol = store["volume"][sym].reindex(close.index)
             v = float((close * vol).mean()) if len(close) else None
             adv_cache[sym] = round(v, 0) if v and np.isfinite(v) else None
         return adv_cache[sym]
 
-    syms = [s for s in info.index if s in store["close"].columns]
+    syms = [s for s in info.index if s in store["close"].columns and exchange_of(s) in current and s not in broken]
     for i in range(0, len(syms), chunk):
-        batch = [{"s": s, "d": d} for s in syms[i:i + chunk] if (d := series_for(store, s))]
+        batch = [{"s": s, "d": d} for s in syms[i:i + chunk] if (d := series_for(store, s, current[exchange_of(s)]))]
         scanned += len(batch)
         if not batch:
             continue
@@ -265,9 +355,11 @@ def scan(names: pd.DataFrame, store: dict[str, pd.DataFrame] | None = None, engi
         rows = results.get(method, [])
         buys, sells = rank(rows, "buy"), rank(rows, "sell")
         methods[method] = {"buys": buys[:TOP], "sells": sells[:TOP], "n_buys": len(buys), "n_sells": len(sells), "holding": holding.get(method, 0)}
-    last = store["close"].index.max()
+    last = us["session"] if us else max(current.values(), default=pd.NaT)
     return {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "as_of": f"{last:%Y-%m-%d}" if pd.notna(last) else None, "fresh_sessions": FRESH, "penny_under": PENNY,
+            "sessions": {ex or "US": {"date": f"{x['session']:%Y-%m-%d}", "coverage": round(x["coverage"], 3), "used": ex in current}
+                         for ex, x in sorted(sessions.items())},
             "counts": {"listed": int(len(names)), "scanned": scanned,
                        "us": int((names["market"] == "US").sum()), "otc": int(names["venue"].isin(["OTC", "no exchange"]).sum())},
             "methods": methods}
@@ -278,6 +370,7 @@ def run() -> dict:
     log.info("signal scan: %d stocks (%d US, %d OTC or no exchange)", len(names), (names["market"] == "US").sum(),
              names["venue"].isin(["OTC", "no exchange"]).sum())
     stats = update(names["symbol"].tolist())
+    log.info("signal scan: prices stored for %(stored)d stocks (%(period)s refresh, %(rebased)d re-adjusted, %(repaired)d repaired)", stats)
     doc = scan(names)
     doc["update"] = stats
     (store_dir() / "signals.json").write_text(json.dumps(doc), encoding="utf-8")

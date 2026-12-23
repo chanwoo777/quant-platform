@@ -4,6 +4,8 @@ ranking puts the strongest current buys first. Offline: prices are made up, the 
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import pandas as pd
 import pytest
 
@@ -43,8 +45,9 @@ def test_update_fetches_new_symbols_in_full_and_known_ones_briefly(store_dir):
         calls.append((sorted(syms), period))
         return store_of(**{s: flat(150) for s in syms})
 
-    signals.update(["AAA", "BBB"], fetch=fetch)
-    signals.update(["AAA", "CCC"], fetch=fetch)  # BBB was delisted
+    today = pd.bdate_range("2025-01-01", periods=151)[-1]
+    signals.update(["AAA", "BBB"], fetch=fetch, today=today)
+    signals.update(["AAA", "CCC"], fetch=fetch, today=today)  # BBB was delisted
     assert calls == [(["AAA", "BBB"], "15mo"), (["AAA"], "5d"), (["CCC"], "15mo")]
     assert sorted(signals.load("close").columns) == ["AAA", "CCC"] and len(signals.load("open")) == 150
 
@@ -58,7 +61,7 @@ def test_scan_ranks_current_buys_and_flags_penny_and_otc():
     names = pd.DataFrame([{"symbol": "BIGCO", "name": "Big Co", "venue": "NYSE", "market": "US"},
                           {"symbol": "TINY", "name": "Tiny", "venue": "OTC", "market": "US"},
                           {"symbol": "QUIET", "name": "Quiet", "venue": "Nasdaq", "market": "US"}])
-    doc = signals.scan(names, store_of(BIGCO=BUY, TINY=penny, QUIET=flat(170)))
+    doc = signals.scan(names, store_of(BIGCO=BUY, TINY=penny, QUIET=flat(len(BUY))))
     assert doc["counts"]["scanned"] == 3 and set(doc["methods"]) == {"candles", "squeeze", "supertrend", "utbot", "wavetrend", "chandelier", "rangefilter"}
     cand = doc["methods"]["candles"]
     assert cand["n_buys"] == 2 and cand["holding"] == 2
@@ -92,8 +95,9 @@ def test_a_split_refetches_the_whole_history(store_dir):
             return {f: pd.DataFrame({s: frame(flat(150))[f].tail(5) / (2 if f != "volume" else 1) for s in syms}) for f in signals.FIELDS}
         return store_of(**{s: bars for s in syms})
 
-    signals.update(["AAA"], fetch=fetch)
-    stats = signals.update(["AAA"], fetch=fetch)
+    today = pd.bdate_range("2025-01-01", periods=151)[-1]
+    signals.update(["AAA"], fetch=fetch, today=today)
+    stats = signals.update(["AAA"], fetch=fetch, today=today)
     assert calls == [(["AAA"], "15mo"), (["AAA"], "5d"), (["AAA"], "15mo")] and stats["rebased"] == 1
 
 
@@ -103,3 +107,65 @@ def test_shells_sub_penny_and_untraded_stocks_stay_out_of_the_rankings():
             dict(base, s="DUST", n="Dust Inc", price=0.004), dict(base, s="THIN", n="Thin Inc", adv=900.0),
             dict(base, s="PENNY", n="Penny Co", price=0.75)]
     assert [r["s"] for r in signals.rank(rows, "buy")] == ["OK", "PENNY"]
+
+
+def listed(*syms, market="US", venue="NYSE"):
+    return pd.DataFrame([{"symbol": s, "name": s, "venue": venue, "market": market} for s in syms])
+
+
+def no_engine(batch):
+    return {"results": {}, "holding": {"candles": len(batch)}}
+
+
+def test_scan_refuses_when_most_stocks_miss_the_latest_close():
+    # 19 December: the connection dropped, 177 of 15,800 stocks had the new close, and week-old signals looked current
+    syms = [f"S{i:02d}" for i in range(20)]
+    store = store_of(**{s: flat(150) for s in syms})
+    for f in signals.FIELDS:
+        store[f].loc[store[f].index[-1], syms[2:]] = float("nan")
+    with pytest.raises(signals.StalePrices, match="10% of US stocks"):
+        signals.scan(listed(*syms), store, engine=no_engine)
+
+
+def test_a_stock_without_the_latest_close_is_left_out():
+    syms = [f"S{i:02d}" for i in range(20)]
+    store = store_of(**{s: flat(150) for s in syms})
+    for f in signals.FIELDS:
+        store[f].loc[store[f].index[-1], "S07"] = float("nan")
+    doc = signals.scan(listed(*syms), store, engine=no_engine)
+    assert doc["counts"]["scanned"] == 19 and doc["sessions"]["US"]["coverage"] == 0.95
+    assert doc["as_of"] == f"{store['close'].index[-1]:%Y-%m-%d}"
+
+
+def test_another_exchange_that_falls_short_is_left_out_not_the_whole_scan():
+    kr = [f"00{i}.KS" for i in range(4)]
+    store = store_of(AAA=flat(150), **{s: flat(150) for s in kr})
+    for f in signals.FIELDS:
+        store[f].loc[store[f].index[-1], kr[1:]] = float("nan")
+    doc = signals.scan(pd.concat([listed("AAA"), listed(*kr, market="Korea", venue="KSC")]), store, engine=no_engine)
+    assert doc["counts"]["scanned"] == 1 and doc["sessions"]["KS"]["used"] is False
+
+
+def test_an_unfinished_candle_is_not_used():
+    names = listed("005930.KS", market="Korea", venue="KSC")
+    store = store_of(**{"005930.KS": flat(150)})
+    day = store["close"].index[-1]
+    during, after = (datetime(day.year, day.month, day.day, h, tzinfo=timezone.utc) for h in (1, 8))  # 10:00 and 17:00 in Seoul
+    assert signals.scan(names, store, engine=no_engine, now=during)["sessions"]["KS"]["date"] == f"{store['close'].index[-2]:%Y-%m-%d}"
+    assert signals.scan(names, store, engine=no_engine, now=after)["sessions"]["KS"]["date"] == f"{day:%Y-%m-%d}"
+
+
+def test_damaged_histories_are_downloaded_again_and_gaps_get_a_month(store_dir):
+    calls = []
+
+    def fetch(syms, period):
+        calls.append((sorted(syms), period))
+        return store_of(**{s: flat(150) for s in syms})
+
+    good = store_of(AAA=flat(150), BAD=flat(150))
+    good["high"].iloc[-6:, 1] = 1.0  # highs far under the closes: a save that was cut off
+    signals.save_all(good)
+    stats = signals.update(["AAA", "BAD"], fetch=fetch, today=good["close"].index[-1] + pd.Timedelta(days=9))
+    assert calls == [(["AAA"], "1mo"), (["BAD"], "15mo")] and stats["repaired"] == 1 and stats["new"] == 0
+    assert signals.broken_symbols({f: signals.load(f) for f in signals.FIELDS}) == []
+    assert not list(store_dir.glob("*.new"))
