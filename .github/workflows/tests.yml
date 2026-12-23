@@ -47,10 +47,12 @@ jobs:
           pip install -r ci-requirements.txt -r requirements-quantum.txt -c requirements-lock.txt
 
       - name: Audit Python dependencies (pip-audit)
-        # Known vulnerabilities (PyPI advisory database / OSV) in everything installed above. The website has no
+        # Known vulnerabilities (PyPI advisory database / OSV) in every pinned package, including the ones only the
+        # nightly and refresh jobs install (torch, transformers), and in what is installed above. The website has no
         # npm dependencies: its two browser libraries are pinned jsDelivr URLs with Subresource Integrity.
         run: |
           pip install pip-audit==2.9.0
+          pip-audit --progress-spinner off --no-deps --disable-pip -r requirements-lock.txt
           pip-audit --progress-spinner off
 
       - name: Calculation tests, with coverage
