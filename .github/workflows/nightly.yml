@@ -12,6 +12,11 @@ on:
     - cron: "17 22 * * 1-5"
     - cron: "47 1 * * 2-6"
   workflow_dispatch:
+    inputs:
+      rehearsal:
+        description: Run everything, but publish and store nothing (always so while the US market is open)
+        type: boolean
+        default: false
 
 permissions:
   contents: write  # push gh-pages and store the working data; the token is handed only to the steps that need it
@@ -32,6 +37,18 @@ jobs:
         with:
           fetch-depth: 0  # the Changelog page is made from the commit history
           persist-credentials: false
+
+      - name: Rehearse only, when asked to or while the US market is open
+        # Daily prices aren't final then: the paper portfolio would trade on them and the signal log can't be corrected.
+        id: mode
+        env:
+          ASKED: ${{ inputs.rehearsal }}
+        run: |
+          now=$(TZ=America/New_York date +%H%M); day=$(TZ=America/New_York date +%u)
+          if [ "$ASKED" = "true" ] || { [ "$day" -le 5 ] && [ "$((10#$now))" -ge 900 ] && [ "$((10#$now))" -lt 1630 ]; }; then
+            echo "rehearsal=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Rehearsal: nothing is published or stored"
+          fi
 
       - name: Stop if an earlier run already did tonight's update
         id: done
@@ -77,7 +94,7 @@ jobs:
           python -m quant.scheduler --run-now --build-site 2>&1 | grep --line-buffered -vE "delisted|ERROR +yfinance|Failed downloads?:"
 
       - name: Publish the site
-        if: steps.done.outputs.yes != 'true'
+        if: steps.done.outputs.yes != 'true' && steps.mode.outputs.rehearsal != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -87,7 +104,7 @@ jobs:
           python -m quant.web.publish --no-export
 
       - name: Send the signal alerts
-        if: steps.done.outputs.yes != 'true'
+        if: steps.done.outputs.yes != 'true' && steps.mode.outputs.rehearsal != 'true'
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
@@ -96,11 +113,24 @@ jobs:
         run: python quant/alerts.py signals --data data || echo "::warning::the alerts could not be sent"
 
       - name: Store the working data for the next run
-        if: steps.done.outputs.yes != 'true'
+        if: steps.done.outputs.yes != 'true' && steps.mode.outputs.rehearsal != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           STATE_KEY: ${{ secrets.STATE_KEY }}
         run: python -m quant.cloud_state push
+
+      - name: Rehearse the publishing and the alert
+        if: steps.done.outputs.yes != 'true' && steps.mode.outputs.rehearsal == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+          ALERT_EMAIL_PASSWORD: ${{ secrets.ALERT_EMAIL_PASSWORD }}
+        run: |
+          gh auth setup-git
+          git push --dry-run --force "https://github.com/${GITHUB_REPOSITORY}.git" HEAD:gh-pages
+          du -sh data/site data/signals data/universe data/quant.db
+          python quant/alerts.py test
 
       - name: Alert the owner that the run failed
         if: failure() || cancelled()
