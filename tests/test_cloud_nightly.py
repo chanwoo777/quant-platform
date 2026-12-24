@@ -126,8 +126,6 @@ def test_the_alert_schedule_matches_the_workflow():
     for hours, days in re.findall(r'cron: "[\d,]+ ([\d-]+) \* \* ([\d-]+)"', text):
         first, last = int(hours.split("-")[0]), int(hours.split("-")[-1])
         assert (first >= 22 and days == "1-5") or (last <= 9 and days == "2-6"), (hours, days)
-    # The stored copy that stops the later starts must be tonight's, never last night's.
-    assert timedelta(hours=float(re.search(r"fresh --hours (\d+)", text)[1])) < timedelta(hours=13)
 
 
 def workflows():
@@ -171,3 +169,158 @@ def test_only_an_encrypted_file_can_be_uploaded(tmp_path, monkeypatch):
     plain.write_bytes(b"SQLite format 3")
     with pytest.raises(RuntimeError, match="isn't encrypted"):
         cloud_state.upload(plain)
+
+
+# --- the owner's computer as the backup -------------------------------------------------------------
+
+class GitHub:
+    """The draft release and the list of cloud runs, in memory."""
+
+    def __init__(self, monkeypatch, *names, running=()):
+        self.assets = [{"id": n, "name": n, "state": "uploaded", "size": 1} for n in names]
+        self.running, self.log = list(running), []
+        monkeypatch.setattr(cloud_state, "_release", lambda: {"assets": list(self.assets), "upload_url": "u{?name}"})
+        monkeypatch.setattr(cloud_state, "_run", self.run)
+        monkeypatch.setattr(cloud_state, "cloud_running", lambda: self.running.pop(0)() if self.running else False)
+        monkeypatch.setattr(cloud_state, "pull", lambda data, key: self.log.append("pull") or cloud_state._copies({"assets": self.assets})[0]["name"])
+        monkeypatch.setattr(cloud_state.time, "sleep", lambda s: None)
+
+    def run(self, args, **kw):
+        if "DELETE" in args:
+            self.assets = [a for a in self.assets if a["id"] != args[-1].rsplit("/", 1)[1]]
+            return
+        name = args[4].split("name=")[1]
+        self.assets.append({"id": name, "name": name, "state": "uploaded", "size": 1})
+
+    @property
+    def claimed(self):
+        return any(a["name"].startswith("laptop-") for a in self.assets)
+
+
+def stamp(when):
+    return f"{when:%Y%m%dT%H%M%SZ}"
+
+
+def test_a_night_runs_from_one_us_close_to_the_next():
+    def utc(day, hour, minute=0):
+        return datetime(2026, 12, day, hour, minute, tzinfo=timezone.utc)
+
+    assert cloud_state.night_start(utc(24, 22, 30)) == utc(24, 22)  # Friday 07:30 in Seoul
+    assert cloud_state.night_start(utc(24, 21, 59)) == utc(23, 22)
+    assert cloud_state.night_start(utc(27, 12)) == utc(25, 22)  # Sunday still belongs to Friday's close
+
+    def release(name):
+        return {"assets": [{"name": name, "state": "uploaded"}]}
+
+    late_last_night = release(f"state-{stamp(utc(24, 9, 40))}.gpg")
+    assert cloud_state.night_done(late_last_night, utc(24, 21)) and not cloud_state.night_done(late_last_night, utc(24, 22, 17))
+    claim = release(f"laptop-{stamp(utc(24, 22, 30))}.txt")
+    assert cloud_state.night_claimed(claim, utc(25, 1)) and not cloud_state.night_claimed(claim, utc(25, 2))  # expires
+    assert not cloud_state.night_done(claim, utc(25, 1)) and not cloud_state.night_claimed(None, utc(25, 1))
+
+
+def test_the_computer_leaves_a_night_that_the_cloud_did_or_is_doing(tmp_path, monkeypatch):
+    now = datetime.now(timezone.utc)
+    hub = GitHub(monkeypatch, f"state-{stamp(now)}.gpg")
+    assert not cloud_state.begin_night(tmp_path, KEY) and hub.log == [] and not hub.claimed
+
+    old = f"state-{stamp(now - timedelta(days=5))}.gpg"
+    hub = GitHub(monkeypatch, old)
+
+    def finishes():
+        assert hub.claimed  # it claims before it looks, so a cloud run that starts now stops
+        hub.assets.append({"id": "new", "name": f"state-{stamp(datetime.now(timezone.utc))}.gpg", "state": "uploaded", "size": 1})
+        return True
+
+    hub.running = [finishes]
+    assert not cloud_state.begin_night(tmp_path, KEY) and hub.log == [] and not hub.claimed
+
+    hub = GitHub(monkeypatch, old, running=[lambda: True])
+    assert not cloud_state.begin_night(tmp_path, KEY, wait=0) and not hub.claimed  # still busy: left to it
+
+
+def test_the_computer_takes_over_the_newest_data_once(tmp_path, monkeypatch):
+    old = f"state-{stamp(datetime.now(timezone.utc) - timedelta(days=5))}.gpg"
+    hub = GitHub(monkeypatch, old, running=[lambda: True])  # a cloud run that ended without doing the night
+    assert cloud_state.begin_night(tmp_path, KEY) and hub.log == ["pull"] and hub.claimed
+    cloud_state._remember(tmp_path, old)
+    hub = GitHub(monkeypatch, old)
+    assert cloud_state.begin_night(tmp_path, KEY) and hub.log == []  # its own data is the newest
+
+    hub = GitHub(monkeypatch, old)
+    monkeypatch.setattr(cloud_state, "_marker", lambda data: tmp_path / "none")
+    tonight = {"id": "new", "name": f"state-{stamp(datetime.now(timezone.utc))}.gpg", "state": "uploaded", "size": 1}
+    monkeypatch.setattr(cloud_state, "pull", lambda *a: hub.assets.append(tonight) or old)
+    assert not cloud_state.begin_night(tmp_path, KEY) and not hub.claimed  # the cloud did it during a slow download
+
+    hub = GitHub(monkeypatch, old)
+    monkeypatch.setattr(cloud_state, "pull", lambda *a: (_ for _ in ()).throw(RuntimeError("no download")))
+    with pytest.raises(RuntimeError, match="no download"):  # never runs on old data, and frees the night for the cloud
+        cloud_state.begin_night(tmp_path, KEY)
+    assert not hub.claimed
+
+
+@pytest.mark.parametrize("published", [True, False])
+def test_the_computer_shares_its_night_only_when_the_site_was_published(tmp_path, monkeypatch, published):
+    import dataclasses
+
+    from quant import scheduler
+
+    did, settings = [], dataclasses.replace(scheduler.get_settings(), data_dir=tmp_path)
+    monkeypatch.setattr(scheduler, "get_settings", lambda: settings)
+    monkeypatch.setattr(scheduler, "wait_online", lambda: True)
+    monkeypatch.setattr(scheduler, "us_session", lambda: False)
+    monkeypatch.setattr(scheduler, "_daily_cycle", lambda *a: did.append("cycle") or published)
+    monkeypatch.setattr(cloud_state, "begin_night", lambda data, key: did.append("begin") or True)
+    monkeypatch.setattr(cloud_state, "push", lambda data, key: did.append("push") or "state")
+    monkeypatch.setattr(cloud_state, "end_claim", lambda: did.append("end"))
+    monkeypatch.setattr(alerts, "main", lambda argv: did.append(argv[0]))
+    monkeypatch.setenv("STATE_KEY", KEY)
+    if published:
+        scheduler.daily_cycle(publish_site=True)
+        assert did == ["begin", "cycle", "signals", "push", "end"]  # what was alerted is stored with the rest
+    else:
+        with pytest.raises(RuntimeError, match="left to the cloud"):
+            scheduler.daily_cycle(publish_site=True)
+        assert did == ["begin", "cycle", "end"]
+    did.clear()
+    monkeypatch.setattr(cloud_state, "begin_night", lambda data, key: False)
+    scheduler.daily_cycle(publish_site=True)
+    monkeypatch.setattr(scheduler, "us_session", lambda: True)
+    monkeypatch.setattr(cloud_state, "begin_night", lambda data, key: pytest.fail("prices aren't final"))
+    scheduler.daily_cycle(publish_site=True)
+    assert did == []
+
+
+def test_us_session_hours():
+    from quant.scheduler import EASTERN, us_session
+
+    assert us_session(datetime(2026, 12, 23, 9, 0, tzinfo=EASTERN)) and us_session(datetime(2026, 12, 23, 16, 29, tzinfo=EASTERN))
+    assert not us_session(datetime(2026, 12, 23, 17, 30, tzinfo=EASTERN)) and not us_session(datetime(2026, 12, 26, 12, 0, tzinfo=EASTERN))
+
+
+@pytest.mark.skipif(not GPG, reason="needs gpg")
+def test_a_restore_that_is_interrupted_puts_everything_back(tmp_path, monkeypatch):
+    src, data = tmp_path / "src", tmp_path / "data"
+    for folder, text in ((src, "new"), (data, "old")):
+        (folder / "track").mkdir(parents=True)
+        (folder / "track" / "log").write_text(text)
+        con = sqlite3.connect(folder / "quant.db")
+        con.execute(f"create table {text} (x)")
+        con.commit()
+        con.close()
+    cloud_state.pack(src, tmp_path / "s.gpg", KEY)
+    real = cloud_state.os.replace
+
+    def locked(a, b):
+        if Path(a).name == "track" and Path(a).parent == data:
+            raise PermissionError("in use")
+        real(a, b)
+
+    monkeypatch.setattr(cloud_state.os, "replace", locked)
+    with pytest.raises(PermissionError):
+        cloud_state.unpack(tmp_path / "s.gpg", data, KEY)
+    con = sqlite3.connect(data / "quant.db")
+    assert con.execute("select name from sqlite_master").fetchall() == [("old",)]
+    con.close()
+    assert (data / "track" / "log").read_text() == "old"

@@ -22,6 +22,10 @@ The same refresh also runs on GitHub's servers every 3 hours (.github/workflows/
 quant/web/cloud_refresh.py), so the site updates while this computer is off; the Windows task is optional.
   Sat 10:00           weekly backtest refresh (dashboard history and Kelly statistics)
 
+With --publish-site and a STATE_KEY in .env, this computer is the backup of the nightly run on GitHub's servers
+(.github/workflows/nightly.yml): it skips a night the cloud did, and otherwise continues from the cloud's data
+and stores the result there, so there is one signal log and one paper portfolio (quant/cloud_state.py).
+
 Everything is idempotent. On market holidays there is no new session, so the bot
 does nothing. A run missed while the machine slept fires late, within 6 hours.
 The bot also replays stop checks for any sessions it missed. Logs go to
@@ -74,7 +78,42 @@ def daily_cycle(sizing: str = "vol_parity", universe: bool = True, publish_site:
         with stay_awake():
             if not wait_online():
                 raise RuntimeError("no internet connection after 15 minutes; nothing was updated or published")
-            _daily_cycle(sizing, universe, publish_site)
+            key = (os.getenv("STATE_KEY") or "").strip()
+            if publish_site and universe and len(key) >= 20:
+                _shared_cycle(sizing, key)
+            else:
+                _daily_cycle(sizing, universe, publish_site)
+
+
+def us_session(now: datetime | None = None) -> bool:
+    """From shortly before the US open until prices are final. The nightly run in the cloud has the same rule."""
+    now = now or datetime.now(EASTERN)
+    return now.weekday() < 5 and 9 * 60 <= now.hour * 60 + now.minute < 16 * 60 + 30
+
+
+def _shared_cycle(sizing: str, key: str) -> None:
+    """The nightly cycle as the cloud's backup: one of the two does a night, and both continue the same data."""
+    from quant import alerts, cloud_state
+
+    if us_session():
+        log.info("daily cycle skipped: US stocks are trading, so today's prices aren't final")
+        return
+    data = get_settings().data_dir
+    if not cloud_state.begin_night(data, key):
+        return
+    try:
+        if not _daily_cycle(sizing, True, True):
+            raise RuntimeError("the site wasn't published, so tonight is left to the cloud")
+        try:
+            alerts.main(["signals", "--data", str(data)])
+        except Exception:
+            log.exception("the alerts could not be sent")
+        log.info("stored for the cloud: %s", cloud_state.push(data, key))
+    finally:
+        try:
+            cloud_state.end_claim()
+        except Exception:
+            log.warning("the note that this computer is working could not be removed; it expires by itself")
 
 
 @contextmanager
@@ -111,7 +150,8 @@ def wait_online(minutes: float = 15, poll: float = 20.0, check=online) -> bool:
     return True
 
 
-def _daily_cycle(sizing: str, universe: bool, publish_site: bool) -> None:
+def _daily_cycle(sizing: str, universe: bool, publish_site: bool) -> bool:
+    """True when the site was published."""
     deep, tradable = _deep_tier()
     settings = dataclasses.replace(get_settings(), equities=tuple(deep))
     log.info("daily cycle: ingesting data for %d deep-tier names", len(deep))
@@ -130,8 +170,7 @@ def _daily_cycle(sizing: str, universe: bool, publish_site: bool) -> None:
     credit_refresh()
     signal_scan()
     catch_up_daily([*deep, *settings.indices])
-    if publish_site:
-        site_publish()
+    return site_publish() if publish_site else False
 
 
 def heal_yfinance_cache() -> None:
@@ -226,14 +265,16 @@ def credit_refresh() -> None:
         log.exception("credit refresh failed")
 
 
-def site_publish(quantum: bool = True, track_log: bool = True) -> None:
-    """Export the dashboard data and push the static site to the gh-pages branch."""
+def site_publish(quantum: bool = True, track_log: bool = True) -> bool:
+    """Export the dashboard data and push the static site to the gh-pages branch. True when that worked."""
     try:
         from quant.web.publish import run as publish
 
         log.info("website published: %s", publish(quantum=quantum, track_log=track_log))
+        return True
     except Exception:
         log.exception("website publish failed")
+        return False
 
 
 LOCK_STALE = 4 * 3600  # seconds; a lock older than this is left over from a crash or a power cut

@@ -51,6 +51,7 @@ def test_gate_runs_under_the_console_python(tmp_path):
 
 def test_daily_cycle_catches_up_daily_bars_before_publishing(tmp_data, monkeypatch):
     order = []
+    monkeypatch.delenv("STATE_KEY", raising=False)  # the owner's .env has one: it would talk to GitHub
     monkeypatch.setattr(scheduler, "_deep_tier", lambda: (["AAPL"], ["AAPL"]))
     monkeypatch.setattr(scheduler, "run_pipeline", lambda settings: [])
     monkeypatch.setattr(scheduler, "print_summary", lambda results: None)

@@ -58,12 +58,12 @@ jobs:
             echo "::notice::Rehearsal: nothing is published or stored"
           fi
 
-      - name: Stop if an earlier run already did tonight's update
+      - name: Stop if tonight's update is done, or the owner's computer is doing it
         id: done
         if: github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: if python3 -m quant.cloud_state fresh --hours 12; then echo "yes=true" >> "$GITHUB_OUTPUT"; fi
+        run: if python3 -m quant.cloud_state fresh; then echo "yes=true" >> "$GITHUB_OUTPUT"; fi
 
       - name: Fetch the encrypted working data
         if: steps.done.outputs.yes != 'true'
