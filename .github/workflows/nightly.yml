@@ -10,11 +10,14 @@ name: Nightly update
 
 on:
   schedule:
-    # Monday to Friday after the US close: 07:17 in Seoul the next morning. The second one is a retry, for when GitHub
-    # drops the first or it failed; it stops at once when the first run already stored its data.
+    # Monday to Friday after the US close, from 07:17 in Seoul the next morning. GitHub starts only a few of a day's
+    # scheduled runs (about one in ten of refresh.yml's), so there are many start times until 17:47 in Seoul: the first
+    # one that starts does the update, and the others stop at once because its data is already stored.
     # quant/alerts.py (RUN_AT) knows the first time.
     - cron: "17 22 * * 1-5"
-    - cron: "47 1 * * 2-6"
+    - cron: "47 22 * * 1-5"
+    - cron: "17,47 23 * * 1-5"
+    - cron: "17,47 0-8 * * 2-6"
   workflow_dispatch:
     inputs:
       rehearsal:
@@ -60,7 +63,7 @@ jobs:
         if: github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: if python3 -m quant.cloud_state fresh --hours 3; then echo "yes=true" >> "$GITHUB_OUTPUT"; fi
+        run: if python3 -m quant.cloud_state fresh --hours 12; then echo "yes=true" >> "$GITHUB_OUTPUT"; fi
 
       - name: Fetch the encrypted working data
         if: steps.done.outputs.yes != 'true'

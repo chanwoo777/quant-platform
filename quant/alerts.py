@@ -33,7 +33,7 @@ METHODS = {"candles": "Candlesticks", "squeeze": "Squeeze Momentum", "supertrend
            "wavetrend": "WaveTrend", "chandelier": "Chandelier Exit", "rangefilter": "Range Filter"}
 NOTE = "Research only, not a recommendation. In testing, these signals did worse than the S&P 500 after costs."
 RUN_AT = time(22, 17)  # UTC, Monday to Friday: the first schedule in .github/workflows/nightly.yml
-LATE_AFTER, LATE_UNTIL = timedelta(hours=8), timedelta(hours=16)
+LATE_AFTER, LATE_UNTIL = timedelta(hours=11), timedelta(hours=19)
 
 
 def read(path: Path):
@@ -73,7 +73,7 @@ def signal_message(fresh: list[dict], best: list[dict], tickers: list[str], sent
 
 
 def overdue(generated_at: str, now: datetime) -> bool:
-    """True from 8 to 16 hours after a scheduled run that never updated the signal list: long enough for the retry,
+    """True from 11 to 19 hours after a scheduled run that never updated the signal list: after the last start time,
     and short enough that the half-hourly check doesn't repeat itself for days."""
     due = datetime.combine(now.date(), RUN_AT, timezone.utc)
     while due > now or due.weekday() >= 5:

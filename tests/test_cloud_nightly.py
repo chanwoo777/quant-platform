@@ -6,7 +6,7 @@ import json
 import re
 import shutil
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -76,9 +76,9 @@ def test_a_late_run_is_reported_for_one_window_only():
         return datetime(2026, 12, day, hour, 30, tzinfo=timezone.utc)
 
     stale, done = "2026-12-22T23:50:00+00:00", "2026-12-23T23:50:00+00:00"
-    assert not alerts.overdue(stale, utc(24, 2))  # Thursday 02:30: the retry may still be running
-    assert alerts.overdue(stale, utc(24, 8)) and not alerts.overdue(done, utc(24, 8))
-    assert not alerts.overdue(stale, utc(24, 16))
+    assert not alerts.overdue(stale, utc(24, 8))  # Thursday 08:30: a later start time may still do it
+    assert alerts.overdue(stale, utc(24, 10)) and not alerts.overdue(done, utc(24, 10))
+    assert not alerts.overdue(stale, utc(24, 18))
     assert not alerts.overdue("2026-12-25T23:50:00+00:00", utc(27, 12))  # Sunday: Friday's run was the last one due
 
 
@@ -121,6 +121,13 @@ def test_a_failed_channel_sends_nothing_and_says_so_without_the_address(monkeypa
 def test_the_alert_schedule_matches_the_workflow():
     text = (Path(__file__).parents[1] / ".github" / "workflows" / "nightly.yml").read_text(encoding="utf-8")
     assert f'cron: "{alerts.RUN_AT.minute} {alerts.RUN_AT.hour} * * 1-5"' in text
+    # Every start time belongs to a US trading day's evening: after the close (21:00 UTC at the latest), and with
+    # hours to spare before the next open (13:30 UTC at the earliest).
+    for hours, days in re.findall(r'cron: "[\d,]+ ([\d-]+) \* \* ([\d-]+)"', text):
+        first, last = int(hours.split("-")[0]), int(hours.split("-")[-1])
+        assert (first >= 22 and days == "1-5") or (last <= 9 and days == "2-6"), (hours, days)
+    # The stored copy that stops the later starts must be tonight's, never last night's.
+    assert timedelta(hours=float(re.search(r"fresh --hours (\d+)", text)[1])) < timedelta(hours=13)
 
 
 def workflows():

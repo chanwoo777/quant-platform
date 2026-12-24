@@ -2,7 +2,7 @@
 
     python -m quant.cloud_state push            # pack data/, encrypt it, upload it, keep the newest 3
     python -m quant.cloud_state pull            # download the newest copy and unpack it into data/
-    python -m quant.cloud_state fresh --hours 3 # exit 0 when the newest copy is younger than that
+    python -m quant.cloud_state fresh --hours 12 # exit 0 when the newest copy is younger than that
 
 In GitHub Actions the two halves run on separate machines (.github/workflows/nightly.yml): the one that installs
 packages and reads data from the internet has the key but can't write to the repository, and the one that can
