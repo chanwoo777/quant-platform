@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import logging
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import yfinance as yf
 
+from quant.cloud_state import night_start
 from quant.config import get_settings
 
 log = logging.getLogger(__name__)
@@ -114,9 +116,14 @@ def merge_fresh(fresh: pd.DataFrame, stored: pd.DataFrame) -> pd.DataFrame:
     return new.where(new.notna(), stored.reindex(index=index, columns=columns))
 
 
-def update(symbols: list[str], full_period: str = "2y", refresh_period: str = "1mo", prune: bool = True) -> dict:
+def update(symbols: list[str], full_period: str = "2y", refresh_period: str = "1mo", prune: bool = True, now: datetime | None = None) -> dict:
     """Bring the store up to date for ``symbols``. With ``prune`` (the daily refresh),
-    symbols no longer in the universe are dropped; without it, others are kept."""
+    symbols no longer in the universe are dropped; without it, others are kept.
+
+    Prices end at the night this run belongs to (the last Monday-to-Friday 22:00 UTC), whatever hour it starts. In
+    the Korean morning, Asia and crypto already have an unfinished candle for the next day: scores would use it, and
+    the signal log, which is dated by the newest price, would count the next night as already logged."""
+    tonight = pd.Timestamp(night_start(now or datetime.now(timezone.utc)).date())
     symbols = list(dict.fromkeys(symbols))
     stored = {f: load(f) for f in FIELDS}
     have = set(stored["close"].columns)
@@ -138,6 +145,7 @@ def update(symbols: list[str], full_period: str = "2y", refresh_period: str = "1
             df = df.drop(columns=[c for c in full[f].columns if c in df.columns])
             df = pd.concat([df, full[f]], axis=1) if len(df.columns) else full[f]
         df = df.sort_index()
+        df = df.loc[df.index <= tonight] if len(df) else df
         if len(df):
             df = df.loc[df.index >= df.index[-1] - pd.Timedelta(days=KEEP_DAYS)]
         save(f, df)

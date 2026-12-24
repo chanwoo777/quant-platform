@@ -104,6 +104,21 @@ def test_rebased_symbols_detects_split_but_not_last_bar_revision():
     assert prices.rebased_symbols(stored, fresh) == ["A"]
 
 
+def test_a_late_run_keeps_only_prices_up_to_its_own_night(tmp_path, monkeypatch):
+    """24 December, 10:06 in Seoul: Korea and crypto had begun the 24th, the US close was the 23rd's."""
+    from datetime import datetime, timezone
+
+    days = pd.to_datetime(["2026-12-22", "2026-12-23", "2026-12-24"])
+    fresh = pd.DataFrame({"AAPL": [1.0, 2.0, np.nan], "005930.KS": [3.0, 4.0, 5.0], "BTC-USD": [6.0, 7.0, 8.0]}, index=days)
+    monkeypatch.setattr(prices, "store_dir", lambda: tmp_path)
+    monkeypatch.setattr(prices, "download", lambda symbols, period: {f: fresh[symbols] for f in prices.FIELDS})
+    for now, last in ((datetime(2026, 12, 24, 1, 6, tzinfo=timezone.utc), 23), (datetime(2026, 12, 24, 22, 30, tzinfo=timezone.utc), 24),
+                      (datetime(2026, 12, 25, 2, 0, tzinfo=timezone.utc), 24)):
+        prices.update(list(fresh.columns), now=now)
+        assert prices.load("close").index.max() == pd.Timestamp(2026, 12, last)
+    assert prices.load("close").loc["2026-12-24", "005930.KS"] == 5.0
+
+
 def test_merge_fresh_matches_combine_first():
     days = pd.bdate_range("2026-01-05", periods=4)
     stored = pd.DataFrame({"B": [1.0, 2.0, 3.0], "A": [4.0, np.nan, 6.0]}, index=days[:3])
