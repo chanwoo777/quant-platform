@@ -176,6 +176,24 @@
         <span>The last column shows the weights at which every holding would add the same risk. It says nothing about returns: this is arithmetic on your own list, not a recommendation.</span></p>`;
   }
 
+  /** "Try a change": the portfolio's forecast swing with 5% to 50% of it moved into P.try. */
+  async function tryOut(out) {
+    const el = $("#pt-try", out), sym = P.try, T = P.T;
+    if (!el || !sym || !T || !T.known) return;
+    const row = await rowFor(sym).catch(() => null), l = P.loads && P.loads(sym);
+    if (!el.isConnected || P.try !== sym || P.T !== T) return;
+    if (!row || !(row.fv > 0) || !l) { el.innerHTML = `<p class="caption">${`There is no risk forecast for ${esc(sym)}, so it can't be tried here.`}</p>`; return; }
+    const at = T.R.findIndex((r) => r.sym === sym);
+    const R = Q.tryHolding(T.R.map((r) => r.weight), T.R.map((r) => r.fv), T.R.map((r) => P.loads(r.sym)), { vol: row.fv, load: l }, at, [0, 0.05, 0.1, 0.2, 0.3, 0.5]);
+    const now = R.rows[0].vol, ten = R.rows[2].vol, moved = Math.abs(ten - now) < 0.0005 ? 0 : Math.sign(ten - now);
+    el.innerHTML = `<p style="max-width:75ch"><span>${`${esc(sym)} is forecast to swing ${riskChip(row.fv)} a year. Its link with the rest of your holdings is ${num(R.rest, 2)}: 1 would be in step, 0 unrelated, below 0 opposite.`}</span>
+        <span>${moved < 0 ? `Moving 10% into it would lower the forecast from ${pct(now, 1, false)} to ${pct(ten, 1, false)}.` : moved > 0 ? `Moving 10% into it would raise the forecast from ${pct(now, 1, false)} to ${pct(ten, 1, false)}.` : "Moving 10% into it would leave the forecast about the same."}</span>
+        <span>${R.calmest.x > 0 ? `The forecast is lowest with ${pct(R.calmest.x, 0, false)} moved, at ${pct(R.calmest.vol, 1, false)}.` : ""}</span></p>
+      ${table([{ h: "Moved into it", f: (r) => (r.x ? `<b>${pct(r.x, 0, false)}</b>` : "<b>Nothing (now)</b>") }, { h: "Forecast risk", r: 1, f: (r) => riskChip(r.vol) },
+        { h: "Change", r: 1, f: (r) => (r.x ? `${r.vol > now ? "+" : ""}${num(100 * (r.vol - now), 1)} pts` : "–") }, { h: "Its share of the risk", r: 1, f: (r) => (!r.share ? "–" : Math.abs(r.share) < 0.005 ? "0%" : pct(r.share, 0, false)) }], R.rows, { cards: true })}
+      <p class="caption">Lower risk is not better by itself: calmer holdings often earn less. This says nothing about returns and is not a recommendation.</p>`;
+  }
+
   function draw(root, out, s, full) {
     const c = pal(), stamp = P.checked ? P.checked.toLocaleTimeString() : "";
     const live = { provider: "CNBC / Binance live quotes", label: "Prices loaded in your browser", live: true, error: P.error || undefined };
@@ -211,6 +229,10 @@
       <p class="caption"><span id="pt-stamp">${stamp ? `Prices checked ${esc(stamp)}, every minute while this tab is open.` : ""}</span> <span>Costs are in each listing's own currency; values and
         profit are in US dollars at today's exchange rate, so gains or losses from the currency since you bought are not counted. ${SIGNAL_NOTE}</span></p>
       <section id="pt-split">${riskSplit(s, T)}</section>
+      ${exact ? `<h2 data-nofresh>Try a change</h2>
+      <p style="max-width:75ch">Pick a stock or fund to see what it would do to this portfolio's risk, before anything is bought. The money comes equally from everything you hold now.</p>
+      <div class="controls"><div class="control" style="width:min(300px,100%)"><span class="label">Stock or ETF to try</span><div id="pt-try-sym">${searchBox("Search, e.g. TLT, GLD, KO")}</div></div></div>
+      <div id="pt-try" aria-live="polite"></div>` : ""}
       <div class="grid g2">
         <div><h2 id="pt-h-alloc">Allocation${badge()}</h2><div class="chart" id="pt-pie" style="min-height:320px"></div></div>
         <div><h2 id="pt-h-exp">Exposure${badge("scores")}</h2>
@@ -226,6 +248,7 @@
     if (full || !$("#pt-table", out)) {
       out.innerHTML = body; P.charted = chartable;
       bindChips(out, "by", P.by, false, () => drawExposure(out, s));
+      if (exact) bindSearch($("#pt-try-sym", out), (sym) => { P.try = String(sym).toUpperCase(); tryOut(out); });
       history(out, s);
     } else {
       const tmp = document.createElement("div"); tmp.innerHTML = body;  // a quote refresh: swap the numbers, keep the charts
@@ -233,6 +256,7 @@
       out.querySelector(".grid.g5").replaceWith(tmp.querySelector(".grid.g5"));
       if (chartable !== P.charted) { P.charted = chartable; history(out, s); }  // a live price arrived for a holding the site doesn't cover
     }
+    P.T = T; tryOut(out);
     out.querySelectorAll(".pt-edit").forEach((inp) => inp.addEventListener("change", () => {
       const list = holdings(), h = list.find((x) => x.sym === inp.dataset.sym), v = inp.value === "" ? null : parseFloat(inp.value);
       if (!h) return;

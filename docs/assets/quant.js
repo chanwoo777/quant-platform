@@ -1150,6 +1150,15 @@
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (load[i] && load[j] && (!pair || C[i][j] > pair.corr)) pair = { i, j, corr: C[i][j] };
     return { vol: sd, ceiling: sum(x), share: x.map((v, i) => (variance ? (v * m[i]) / variance : NaN)), rest, even: e.map((v) => (total * v) / each), pair };
   }
+  /** What a portfolio's swing becomes when a share x of it moves into one asset and the rest shrinks to make room.
+   * `at` is the asset's place among the holdings, or -1 when it is new. {rows: [{x, vol, share}], rest, calmest}. */
+  function tryHolding(w, vol, load, asset, at, xs) {
+    const V = at < 0 ? [...vol, asset.vol] : vol, G = at < 0 ? [...load, asset.load] : load, k = at < 0 ? w.length : at;
+    const total = sum(w), mix = (x) => portfolioRisk(V.map((_, i) => ((w[i] || 0) / total) * (1 - x) + (i === k ? x : 0)), V, G);
+    let calmest = { x: 0, vol: mix(0).vol };
+    for (let p = 1; p <= 100; p++) { const v = mix(p / 100).vol; if (v < calmest.vol - 1e-12) calmest = { x: p / 100, vol: v }; }
+    return { rows: xs.map((x) => { const r = mix(x); return { x, vol: r.vol, share: r.share[k] }; }), rest: mix(0.01).rest[k], calmest };
+  }
   /** Weights summed by a field (sector, class, market, currency), largest first. */
   function exposure(rows, field) {
     const m = new Map();
@@ -1444,7 +1453,7 @@
     MODELS, FACTOR_LABELS, factorRegression, rollingExposures,
     adf, EG_CRITICAL, egVerdict, halfLife, pairSse, hedgeRatio, findPairs, pairsBacktest, seriesStats, pairsGrid,
     CREDIT_GRADES, CREDIT_FACTORS, SMALL_REVENUE_KRW, creditRatios, factorGrade, creditScore, gradeLabel,
-    portfolioSummary, factorLoadings, portfolioRisk, exposure, portfolioHistory,
+    portfolioSummary, factorLoadings, portfolioRisk, tryHolding, exposure, portfolioHistory,
     CANDLE_PATTERNS, SIGNAL_DEFAULTS, patternsAt, candleSignals, runPositions, SIGNAL_METHODS, signalMethod,
     supertrendSignals, utBot, chandelierExit, waveTrend, squeezeMomentum, rangeFilter };
   if (typeof module !== "undefined" && module.exports) module.exports = Q;

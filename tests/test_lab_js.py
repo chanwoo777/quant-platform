@@ -213,6 +213,26 @@ def test_portfolio_risk_matches_the_python_model_and_solves_equal_risk(tmp_path)
     assert js["rest"][0] == pytest.approx(rest)
 
 
+def test_trying_a_change_matches_the_risk_of_the_changed_portfolio(tmp_path):
+    from quant.universe import together
+
+    rng = np.random.default_rng(7)
+    load = rng.uniform(-0.4, 0.5, (4, 3))
+    w, vol = np.array([0.4, 0.3, 0.1]), np.array([0.3, 0.2, 0.5, 0.12])  # weights of a part-forecast portfolio need not add to 1
+    corr = together.correlation(load)
+    new = run_js(tmp_path, "return Q.tryHolding(data.w, data.v.slice(0, 3), data.l.slice(0, 3), {vol: data.v[3], load: data.l[3]}, -1, [0, 0.2]);",
+                 {"w": w.tolist(), "v": vol.tolist(), "l": load.tolist()})
+    base = w / w.sum()
+    after = np.append(0.8 * base, 0.2)
+    assert new["rows"][0]["vol"] == pytest.approx(together.portfolio_vol(base, vol[:3], corr[:3, :3]))
+    assert new["rows"][1]["vol"] == pytest.approx(together.portfolio_vol(after, vol, corr))
+    grid = [together.portfolio_vol(np.append((1 - x) * base, x), vol, corr) for x in np.arange(101) / 100]
+    assert new["calmest"]["x"] == pytest.approx(int(np.argmin(grid)) / 100) and new["calmest"]["vol"] == pytest.approx(min(grid))
+    more = run_js(tmp_path, "return Q.tryHolding(data.w, data.v, data.l, {vol: data.v[0], load: data.l[0]}, 0, [0.5]);",
+                  {"w": w.tolist(), "v": vol[:3].tolist(), "l": load[:3].tolist()})  # already held: it is topped up, not counted twice
+    assert more["rows"][0]["vol"] == pytest.approx(together.portfolio_vol(0.5 * base + np.array([0.5, 0, 0]), vol[:3], corr[:3, :3]))
+
+
 def test_holdings_without_factor_numbers_count_as_moving_with_everything(tmp_path):
     js = run_js(tmp_path, "return Q.portfolioRisk([0.5, 0.5], [0.2, 0.4], [null, [0.3]]);", {})
     assert js["vol"] == pytest.approx(0.3) and js["vol"] == pytest.approx(js["ceiling"]) and js["pair"] is None
