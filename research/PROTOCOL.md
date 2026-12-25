@@ -39,3 +39,7 @@ Chronos-3's published training data runs to 15 January 2025, and its makers do n
 Results before that date may therefore flatter it. The hold-out is reported whole and again for 16 January 2025 onwards,
 the only stretch that is certainly unseen by the model. If a forecast that includes Chronos-3 does not also beat
 log-HAR alone in that clean stretch, it is not adopted.
+
+## Amendment 2 (written before any result was seen)
+All models are scored on the same dates, every fifth session, because Chronos-3 is too slow on a laptop for every day.
+The bias correction uses the last 52 settled forecasts of each asset (about a year), at least 12.
