@@ -39,10 +39,10 @@ jobs:
           node-version: "24"
 
       - name: Install dependencies
-        # FinBERT (torch, transformers) is left out: the tests use the lexicon scorer, and CI
-        # shouldn't download a 440 MB model on every push.
+        # FinBERT and Chronos-3 (torch and what needs it) are left out: the tests use stand-ins, and CI
+        # shouldn't download their models on every push.
         run: |
-          grep -v -E '^(torch|transformers)\b' requirements.txt > ci-requirements.txt
+          grep -v -E '^(torch|transformers|chronos-forecasting|accelerate|einops)\b' requirements.txt > ci-requirements.txt
           python -m pip install --upgrade pip
           pip install -r ci-requirements.txt -r requirements-quantum.txt -c requirements-lock.txt
 

@@ -23,6 +23,21 @@
       { h: "Difference from log-HAR, test years", f: (m) => { const r = at(m, "hold-out"); return m === "log-HAR" ? "–" : `t = ${num(r.dm_vs_har, 1)} <span class="muted">${esc(tr(sig(r.dm_vs_har)))}</span>`; } }], models, { cards: true });
   }
 
+  /** The newer model's live trial: tonight's forecasts side by side, and the score on days that had not happened yet. */
+  function trial(T) {
+    const names = [["formula", "The formula"], ["newer", "Chronos-3"], ["average", "Average of both"]], S = T.score, n5 = S["5"].nights, n21 = S["21"].nights;
+    const lead = n5 ? names.reduce((a, b) => (S["5"].mean[b[0]] < S["5"].mean[a[0]] ? b : a)) : null;
+    return `<h2>The newer model, live${fresh({ provider: "Nightly model", label: "Live trial", asOf: T.as_of, expect: 1 })}</h2>
+      <p style="max-width:72ch"><span>${`Since ${T.started}, both models forecast ${T.assets} funds and stocks every night, before the days they forecast have happened.`}</span>
+        <span>${`After ${T.need} settled nights the average of both replaces the site's formula only if it is clearly better. Nothing is decided early.`}</span>
+        <span>${n5 ? `${n5} nights have settled so far. Lowest error for the next week: ${esc(tr(lead[1]))}.` : "The first night settles after five trading days."}</span></p>
+      ${n5 ? table([{ h: "Error so far (lower is better)", f: (r) => `<b>${esc(tr(r[1]))}</b>` }, { h: `Next week, ${n5} nights`, r: 1, f: (r) => num(S["5"].mean[r[0]], 3) },
+        { h: `Next month, ${n21} nights`, r: 1, f: (r) => (n21 ? num(S["21"].mean[r[0]], 3) : "–") }], names, { cards: true }) : ""}
+      ${table([{ h: "Forecast swing, next month", f: (r) => `<a href="#/stock/${esc(r[0])}"><b>${esc(r[0])}</b></a> <span class="soft">${esc(tr(window.RISK.name(r[0])))}</span>` },
+        ...names.map((m, i) => ({ h: m[1], r: 1, f: (r) => riskChip(r[1]["21"][i], false) }))], Object.entries(T.tonight), { cards: true })}
+      <p class="caption">Every column is corrected for its own recent bias, so the formula can differ a little from the stock pages.</p>`;
+  }
+
   function allocPlot(el, A, height = 400) {
     const c = pal(), rows = A.rows, best = (m) => m === A.chosen;
     const group = (f, label, color, size) => { const R = rows.filter(f); return { type: "scatter", mode: "markers", name: label, x: R.map((r) => r.dev.sharpe), y: R.map((r) => r.hold.sharpe), text: R.map((r) => tr(r.method)),
@@ -36,7 +51,7 @@
   }
 
   async function view(el) {
-    const [d, s] = await Promise.all([load("model.json").catch(() => null), load("signals.json").catch(() => null)]);
+    const [d, s, T] = await Promise.all([load("model.json").catch(() => null), load("signals.json").catch(() => null), load("trial.json").catch(() => null)]);
     if (!d || !d.study || !d.study.volatility.rows.length) { el.innerHTML = '<h1>Case study</h1><div class="unavail">The case study appears after the next nightly update.</div>'; return; }
     const V = d.study.volatility, A = d.study.allocation, H = V.rows.filter((r) => r.horizon === 21 && r.period === "hold-out");
     const q = (m, p = "hold-out", h = 21) => (V.rows.find((r) => r.horizon === h && r.period === p && r.model === m) || {}).qlike;
@@ -54,7 +69,7 @@
       <p class="lede" style="max-width:70ch">This project tested a pretrained model from December 2026 against much older methods, then ${A.tried} ways to share money between twelve funds. The rules were written down before any result was seen, and everything that was tried is on this page.</p>
       <div class="grid g3">
         ${kpi("Risk can be forecast", `${pct(1 - q(V.chosen, "hold-out", 5) / q("avg21", "hold-out", 5), 0, false)}`, `smaller error than last month's average for the next week; ${pct(better, 0, false)} for the next month`, "How much lower the chosen forecast's average QLIKE loss was, 2018 to 2026")}
-        ${kpi("The newer model", usesNew ? "Kept" : "Not kept", usesNew ? "the average with it won in every period" : "it narrowly lost the choosing years, then did better")}
+        ${kpi("The newer model", usesNew ? "Kept" : "Not kept", usesNew ? "the average with it won in every period" : T ? "it narrowly lost the choosing years; now on live trial every night" : "it narrowly lost the choosing years, then did better")}
         ${kpi("The chosen portfolio", `${rank} / ${A.rows.length}`, "its place in the test years, by return for risk", "Rank by Sharpe ratio among every method tried, 2018 to 2026")}
       </div>
 
@@ -72,6 +87,8 @@
         <span>${`The best forecast in the test years was ${pct(Math.max(0, spread), 1, false)} better than log-HAR, a formula from 2009.`}</span></p>
       <details><summary>The same table for the next week</summary>${volTable(V.rows, 5)}</details>
 
+      ${T ? trial(T) : ""}
+
       <h2>Part 2: does a better forecast make a better portfolio? ${mq("model-portfolio")}</h2>
       <p style="max-width:72ch">${A.tried} ways to divide money between twelve broad funds, rebalanced monthly, with trading costs. Each dot is one method. Dots above the dotted line did better in the test years than in the years used to choose; dots below did worse.</p>
       <div class="chart" id="ev-alloc" style="min-height:400px"></div>
@@ -83,6 +100,7 @@
       <p style="max-width:72ch"><span>${`The method with the best score in the choosing years was ${esc(tr(A.chosen))}. In the test years it came ${rank} of ${A.rows.length}: a Sharpe ratio of ${num(chosen.hold.sharpe, 2)}, against ${num(eq.hold.sharpe, 2)} for equal weight and ${num(mix.hold.sharpe, 2)} for 60/40.`}</span>
         <span>${sure(A.gap.equal) ? (A.gap.equal[0] > 0 ? "Its lead over equal weight is larger than luck would usually give." : "It trailed equal weight by more than luck would usually give.")
     : `The gap to equal weight could be luck: the plausible range runs from ${num(A.gap.equal[1], 2)} to ${num(A.gap.equal[2], 2)}.`}</span></p>
+      ${(d.study.dial || []).length ? `<p style="max-width:72ch">The portfolio lab can also hold a portfolio's swing to a limit. Checked on the test years, that kept risk close to the limit but earned less than a fixed mix of the same average size.</p>` : ""}
       <p><a href="#/model">See what each portfolio holds now</a></p>
 
       ${M.length ? `<h2>Part 3: do chart signals work? ${mq("signal-results")}</h2>
@@ -107,7 +125,7 @@
       </ul>
 
       <h2>Check it yourself</h2>
-      <p style="max-width:72ch">${code("PROTOCOL.md", "The rules and results")} · ${code("vol_study.py", "Volatility test")} · ${code("alloc_study.py", "Allocation test")} · ${code("short_history.py", "Stock-page risk model")} · ${code("results.json", "All numbers")}</p>
+      <p style="max-width:72ch">${code("PROTOCOL.md", "The rules and results")} · ${code("vol_study.py", "Volatility test")} · ${code("alloc_study.py", "Allocation test")} · ${code("short_history.py", "Stock-page risk model")} · ${code("dial_study.py", "Risk limit test")} · ${code("results.json", "All numbers")}</p>
       ${riskNote()}`;
     allocPlot($("#ev-alloc", el), A);
   }

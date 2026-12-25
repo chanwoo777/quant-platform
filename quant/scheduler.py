@@ -170,6 +170,7 @@ def _daily_cycle(sizing: str, universe: bool, publish_site: bool) -> bool:
     credit_refresh()
     signal_scan()
     model_portfolio()
+    model_trial()
     catch_up_daily([*deep, *settings.indices])
     return site_publish() if publish_site else False
 
@@ -260,6 +261,16 @@ def model_portfolio() -> None:
         run()
     except Exception:
         log.exception("model portfolio failed; the site keeps the last one")
+
+
+def model_trial() -> None:
+    """Tonight's risk forecasts by the site's formula and by Chronos-3, stored to be scored later. The site doesn't depend on it."""
+    try:
+        from quant.universe.model_trial import run
+
+        run()
+    except Exception:
+        log.exception("model trial failed; no forecast is recorded for this night")
 
 
 def credit_refresh() -> None:

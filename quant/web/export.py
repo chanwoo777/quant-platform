@@ -720,6 +720,14 @@ def export_model(out: Path, data_dir: Path) -> int | None:
     return write(out / "model.json", json.loads(path.read_text(encoding="utf-8")))
 
 
+def export_trial(out: Path, data_dir: Path) -> int | None:
+    """The newer risk model's live trial as data/trial.json; None before its first night."""
+    from quant.universe.model_trial import public
+
+    doc = public(data_dir)
+    return write(out / "trial.json", doc) if doc else None
+
+
 def export_digest(out: Path) -> int | None:
     """The research agent's latest digest from the claude/news-digest branch. Missing or failing its checks is
     normal before the agent's first run, so it's logged, not a failed step; the 3-hourly refresh retries."""
@@ -824,6 +832,7 @@ def build(site_dir: Path | None = None, quantum: bool = True, track_log: bool = 
     step("credit", lambda: export_credit(out, data_dir))
     step("signals", lambda: export_signals(out, data_dir))
     step("model", lambda: export_model(out, data_dir))
+    step("trial", lambda: export_trial(out, data_dir))
     step("digest", lambda: export_digest(out))
     step("changelog", lambda: write(out / "changelog.json", changelog.build(ROOT, data_dir / "changelog.json")))
 

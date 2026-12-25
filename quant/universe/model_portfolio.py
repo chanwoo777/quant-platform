@@ -38,14 +38,14 @@ def folder() -> Path:
     return path
 
 
-def fetch(symbols: list[str], batch: int = 6, tries: int = 3, pause: float = 2.0) -> pd.DataFrame:
-    """Daily candles since 2005, adjusted for splits and dividends: columns (field, symbol)."""
+def fetch(symbols: list[str], batch: int = 6, tries: int = 3, pause: float = 2.0, start: str = START, missing_ok: int = 0) -> pd.DataFrame:
+    """Daily candles since `start`, adjusted for splits and dividends: columns (field, symbol)."""
     import yfinance as yf
 
     parts, left = {}, list(symbols)
     for attempt in range(tries):
         for i in range(0, len(left), batch):
-            got = yf.download(left[i:i + batch], start=START, interval="1d", auto_adjust=True, actions=False, progress=False, threads=2, group_by="column", timeout=30)
+            got = yf.download(left[i:i + batch], start=start, interval="1d", auto_adjust=True, actions=False, progress=False, threads=2, group_by="column", timeout=30)
             for s in left[i:i + batch]:
                 if got is not None and len(got) and ("Close", s) in got and got["Close", s].notna().sum() > 300:
                     parts[s] = got.xs(s, axis=1, level=1)[list(FIELDS)]
@@ -54,7 +54,7 @@ def fetch(symbols: list[str], batch: int = 6, tries: int = 3, pause: float = 2.0
         if not left:
             break
         time.sleep(15 * (attempt + 1))
-    if left:
+    if len(left) > missing_ok:
         raise RuntimeError(f"no prices for {', '.join(left)}")
     d = pd.concat(parts, axis=1).swaplevel(axis=1).sort_index(axis=1)
     d.index = pd.DatetimeIndex(d.index).tz_localize(None).normalize()

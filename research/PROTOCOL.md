@@ -158,7 +158,7 @@ Test years 2018 to 2026; the fixed share is the dial's own average share. Gap: S
 
 ---
 
-# Part 4: the newer model on trial, live (written 26 December 2026, 02:25 KST, before the first forecast)
+# Part 4: the newer model on trial, live (written 26 December 2026, 02:19 KST, before the first forecast)
 Averaging Chronos-3 with the formula did better after the choice was made, too late to use fairly. So both now run every night and
 are scored on days that had not happened yet.
 
