@@ -72,3 +72,18 @@ def test_collect_with_a_deleted_price_file_reports_red(data_dir):
     gone = {s["id"]: s for s in status.collect(data_dir, [], today=WED).sources}
     assert gone["yahoo-prices"]["state"] == "red" and "close.parquet" in gone["yahoo-prices"]["error"]
     assert gone["scores"]["state"] == "red" and gone["quantum"]["state"] == "red"  # never written here
+
+
+def test_the_signal_scan_and_model_portfolio_are_watched_once_they_have_run(data_dir):
+    import json
+
+    assert not {"signals", "risk", "model"} & {s["id"] for s in status.collect(data_dir, [], today=WED).sources}
+    (data_dir / "signals").mkdir()
+    (data_dir / "cache" / "model").mkdir(parents=True)
+    (data_dir / "signals" / "signals.json").write_text(json.dumps({"generated_at": "2026-10-20T01:00:00+00:00", "as_of": "2026-10-19", "counts": {"scanned": 9},
+                                                                   "sessions": {"US": {"used": True}, "TW": {"used": False}}}))
+    (data_dir / "signals" / "risk.json").write_text(json.dumps({"as_of": "2026-10-27", "vol": {"AAPL": 0.2}}))
+    (data_dir / "cache" / "model" / "model.json").write_text(json.dumps({"generated_at": "2026-10-28T01:00:00+00:00", "as_of": "2026-10-27", "funds": [{}] * 12}))
+    by = {s["id"]: s for s in status.collect(data_dir, [], today=WED).sources}
+    assert by["signals"]["state"] == "red" and by["signals"]["note"].endswith("TW.")  # a scan that stopped a week ago
+    assert by["risk"]["state"] == "green" and by["model"]["state"] == "green" and by["model"]["rows"] == 12

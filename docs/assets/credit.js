@@ -17,7 +17,7 @@
     const f = Q.CREDIT_FACTORS.find((x) => x.id === id);
     return !ok(v) ? "–" : f && f.fmt === "%" ? pct(v, 1, false) : `${num(v, 1)}x`;
   };
-  const badge = (g) => `<span class="badge ${GRADE_CLASS(g)}" style="font-size:1.05em">${esc(g)}</span>`;
+  const badge = (g) => `<span class="badge ${g === "n/a" ? "" : GRADE_CLASS(g)}" style="font-size:1.05em">${esc(g)}</span>`;
   // Banks, insurers and brokers file no revenue line and run on borrowed money: industrial ratios don't describe them.
   const financial = (y) => !ok(y.revenue);
   const NA = { score: NaN, grade: "n/a", parts: [], missing: [] };
@@ -144,16 +144,16 @@
       </div>
       <h2>Five-year trend${fresh(src)}</h2>
       <div class="grid g2">${["lev", "cap", "cov", "mar"].map((k) => `<div><div class="chart" id="cr-${k}" style="min-height:210px"></div></div>`).join("")}</div>
-      <p class="caption">Debt / EBITDA and EBITDA / interest are drawn up to 30 times; the table has the exact figures.${years.some((y) => ok(y.y.da)) && years.some((y) => !ok(y.y.da) && !financial(y.y)) ? " Years without a filed depreciation figure are left out of the EBITDA charts, because they would not compare." : ""}</p>
+      <p class="caption">Debt / EBITDA and EBITDA / interest are drawn up to 30 times; the table has the exact figures.${years.some((y) => ok(y.y.da)) && years.some((y) => !ok(y.y.da)) ? " Years without a filed depreciation figure are left out of the EBITDA charts, because they would not compare." : ""}</p>
       <div id="cr-years">${table([
         { h: "", f: (x) => `<b>${esc(x.label)}</b>` }, ...years.map((y) => ({ h: `FY${y.y.year}`, r: 1, f: (x) => x.f(y) }))],
       [{ label: "Grade", f: (y) => badge(y.s.grade) }, { label: "Revenue", f: (y) => won(y.y.revenue) }, { label: "Operating income", f: (y) => won(y.y.op_income) },
-        { label: "EBITDA", f: (y) => won(y.r.ebitda) + (ok(y.y.da) || financial(y.y) ? "" : "*") }, { label: "Interest", f: (y) => won(y.y.interest) }, { label: "Debt", f: (y) => won(y.r.debt) },
+        { label: "EBITDA", f: (y) => won(y.r.ebitda) + (ok(y.y.da) || financial(last.y) ? "" : "*") }, { label: "Interest", f: (y) => won(y.y.interest) }, { label: "Debt", f: (y) => won(y.r.debt) },
         { label: "Cash", f: (y) => won(y.y.cash) }, { label: "Equity", f: (y) => won(y.y.equity) }, { label: "Operating cash flow", f: (y) => won(y.y.cfo) },
         ...Q.CREDIT_FACTORS.map((f) => ({ label: f.label, f: (y) => ratioText(f.id, y.r[f.id]) })),
         { label: "Current ratio", f: (y) => (ok(y.r.current_ratio) ? `${num(y.r.current_ratio, 2)}x` : "–") }])}</div>
       <p class="caption">${report && report.url ? `Source: ${link(report.url, "the latest annual report on DART")}. ` : ""}Amounts in won. Each report also restates the two years before it; the newest report's figures are used.
-        Depreciation and amortisation come from the cash flow statement or, failing that, the XBRL notes.${years.some((y) => !ok(y.y.da) && !financial(y.y)) ? " * EBITDA is operating income for that year: no depreciation figure was filed in a form that can be read (DART tags the notes from fiscal 2023 onwards)." : ""}</p>
+        Depreciation and amortisation come from the cash flow statement or, failing that, the XBRL notes.${years.some((y) => !ok(y.y.da)) && !financial(last.y) ? " * EBITDA is operating income for that year: no depreciation figure was filed in a form that can be read (DART tags the notes from fiscal 2023 onwards)." : ""}</p>
       ${d.holders ? `<h2>Holders of 5% or more${fresh({ provider: "OpenDART (FSS)", label: "5% filings", asOf: src.asOf })}</h2>
         <p class="soft">Filings of the last twelve months that changed a stake.</p>${holderTable(d.holders)}<p class="caption">${HOLDER_NOTE}</p>` : ""}
       <h2>Peers${fresh(src)}</h2><div id="cr-peers"></div>`;

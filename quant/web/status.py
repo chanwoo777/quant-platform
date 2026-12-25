@@ -284,5 +284,29 @@ def collect(data_dir: Path, deep_tickers: list[str], today: dt.date | None = Non
     dart_file = data_dir / "cache" / "dart" / "credit.json"
     if dart_file.exists():  # only once a DART key has been set up (quant/ingestion/opendart.py)
         b.add("dart", "Financial statements, Korean listings", "OpenDART (FSS)", 35, dart, feeds="credit")
+
+    def signal_scan():
+        path = data_dir / "signals" / "signals.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        behind = sorted(k for k, x in doc.get("sessions", {}).items() if not x.get("used"))
+        return {"rows": doc["counts"]["scanned"], "as_of": doc["as_of"], "last_success": doc["generated_at"], **({"note": f"Exchanges left out until their prices catch up: {', '.join(behind)}."} if behind else {}),
+                "file": "data/signals/signals.json"}
+
+    def risk_forecasts():
+        path = data_dir / "signals" / "risk.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        return {"rows": len(doc["vol"]), "as_of": doc["as_of"], "last_success": _mtime(path), "file": "data/signals/risk.json"}
+
+    def model():
+        doc = json.loads((data_dir / "cache" / "model" / "model.json").read_text(encoding="utf-8"))
+        return {"rows": len(doc["funds"]), "as_of": doc["as_of"], "last_success": doc["generated_at"], "file": "data/cache/model/model.json"}
+
+    # each only once it has run for the first time
+    if (data_dir / "signals" / "signals.json").exists():
+        b.add("signals", "Chart signal scan", "Calculated from Yahoo Finance data", 1, signal_scan, feeds="signals")
+    if (data_dir / "signals" / "risk.json").exists():
+        b.add("risk", "Risk forecasts, stocks and funds", "Calculated from Yahoo Finance data", 1, risk_forecasts, feeds="global")
+    if (data_dir / "cache" / "model" / "model.json").exists():
+        b.add("model", "Model portfolio", "Calculated from Yahoo Finance data", 1, model, feeds="model")
     b.flags = {s: sorted(c) for s, c in flags.items()}
     return b
