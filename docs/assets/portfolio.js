@@ -113,34 +113,38 @@
 
   async function refresh(root, full) {
     clearTimeout(P.timer);
-    const out = $("#pt-out", root), list = holdings();
+    const out = $("#pt-out", root), list = holdings(), run = (P.run = (P.run || 0) + 1);  // a newer refresh makes this one stale
     if (!out) return;
     if (!list.length) {
       out.innerHTML = '<div class="empty">No holdings yet. Add one above, or load the example portfolio to see how the page works.</div>';
       return;
     }
-    if (full) out.innerHTML = '<div class="loading">Loading live prices…</div>';
+    if (full) out.innerHTML = '<div class="loading">Loading your holdings…</div>';
     await need("live");
     if (!P.loads) await load("together.json").then((d) => { P.loads = Q.factorLoadings(d); P.loadsAsOf = d.as_of; }).catch((e) => console.warn("co-movement", e));
     const rows = await Promise.all(list.map(async (h) => Object.assign({}, h, { row: await rowFor(h.sym).catch(() => null) })));
+    P.fx = Object.assign({ USD: 1 }, ((await load("meta.json").catch(() => ({}))).global || {}).fx, P.fx);  // last night's rates, until live ones answer
+    if (run !== P.run || !out.isConnected) return;
+    if (full) { P.loading = true; draw(root, out, summary(rows), true); }  // last night's prices at once; live ones replace them when they answer
     try {
-      P.fx = Object.assign({ USD: 1 }, ((await load("meta.json").catch(() => ({}))).global || {}).fx);  // last night's rates, until live ones answer
       const [q, fx] = await Promise.all([window.LIVE.quotes(list.map((h) => h.sym)),
         window.LIVE.fxRates(rows.map((r) => (r.row && r.row.cur) || "USD"))]);
       Object.assign(P.quotes, q); Object.assign(P.fx, fx); P.error = "";
     } catch (e) { console.warn("portfolio quotes", e); P.error = "Live prices are unavailable right now; showing the last prices loaded or the nightly close."; }
-    P.checked = new Date();
-    if (!out.isConnected) return;
-    const input = rows.map((r) => {
+    if (run !== P.run || !out.isConnected) return;
+    P.loading = false; P.checked = new Date();
+    const typing = document.activeElement && document.activeElement.matches(".pt-edit") && out.contains(document.activeElement);
+    if (!typing) draw(root, out, summary(rows), false);  // never replace a box someone is typing in
+    if (!document.hidden) P.timer = setTimeout(() => refresh(root, false), EVERY);
+  }
+  function summary(rows) {
+    return Q.portfolioSummary(rows.map((r) => {
       const q = P.quotes[r.sym], cur = (r.row && r.row.cur) || "USD", live = q && !q.error && ok(q.price);
       return { sym: r.sym, qty: r.qty, cost: r.cost, cur, fx: P.fx[cur], price: live ? q.price : r.row ? r.row.px : NaN, prev: live ? q.prev : NaN,
         source: live ? q.source : r.row && ok(r.row.px) ? "nightly close" : "no price", name: r.row ? r.row.n : "", sig: r.row ? r.row.sig : "N/A",
         sec: r.row ? (r.row.a === "s" ? r.row.sec || "Other" : CLASS_NAME[r.row.a] || "Other") : "Not in universe", cls: r.row ? CLASS_NAME[r.row.a] || r.row.a : "Unknown",
         m: r.row ? r.row.m : "Unknown", fv: r.row ? r.row.fv : null };
-    });
-    const sum = Q.portfolioSummary(input);
-    draw(root, out, sum, full);
-    if (!document.hidden) P.timer = setTimeout(() => refresh(root, false), EVERY);
+    }));
   }
 
   /** White or dark ink, whichever reads better on a #rrggbb fill. */
@@ -175,6 +179,7 @@
   function draw(root, out, s, full) {
     const c = pal(), stamp = P.checked ? P.checked.toLocaleTimeString() : "";
     const live = { provider: "CNBC / Binance live quotes", label: "Prices loaded in your browser", live: true, error: P.error || undefined };
+    const badge = (...more) => (P.loading ? fresh("scores") : fresh(live, ...more));
     const missingFx = s.rows.filter((r) => !ok(r.fx) && r.cur !== "USD").map((r) => r.cur);
     const effN = s.hhi > 0 ? 1 / s.hhi : NaN;
     const T = together(s.rows), exact = T && T.known;  // without the factor file, the ceiling is all that can be said
@@ -186,10 +191,10 @@
         ${kpi("Largest holding", s.largest ? `${esc(s.largest.sym)} ${pct(s.largest.weight, 0, false)}` : "–", ok(effN) ? `spread like ${num(effN, 1)} equal holdings` : "", "1 / sum of squared weights (inverse Herfindahl): 1 means everything is in one holding")}
         ${kpi("Forecast risk", T ? `${exact ? "" : "≤ "}${pct(exact ? T.vol : T.ceiling, 0, false)}` : "–", !T ? "no forecast for these holdings" : exact ? `a year; ${pct(T.ceiling, 0, false)} if they all moved together` : "a year, if they all moved together", "Each holding's forecast, combined with how much the holdings have moved together over the last year.", "portfolio-risk")}
       </div>
-      ${s.largest && s.largest.weight > 0.25 ? `<p class="risk-note" role="note">${esc(s.largest.sym)} is ${pct(s.largest.weight, 0, false)} of the portfolio: one holding's moves dominate its value.</p>` : ""}
-      ${P.error ? `<p class="caption">${esc(P.error)}</p>` : ""}
-      ${missingFx.length ? `<p class="caption">No exchange rate for ${esc([...new Set(missingFx)].join(", "))}, so those holdings are left out of the US-dollar totals.</p>` : ""}
-      <h2>Holdings${fresh(live)}</h2>
+      <div id="pt-notes">${s.largest && s.largest.weight > 0.25 ? `<p class="risk-note" role="note">${esc(s.largest.sym)} is ${pct(s.largest.weight, 0, false)} of the portfolio: one holding's moves dominate its value.</p>` : ""}
+      ${P.loading ? '<p class="caption" role="status">Showing last night\'s prices while the live ones load.</p>' : P.error ? `<p class="caption">${esc(P.error)}</p>` : ""}
+      ${missingFx.length ? `<p class="caption">No exchange rate for ${esc([...new Set(missingFx)].join(", "))}, so those holdings are left out of the US-dollar totals.</p>` : ""}</div>
+      <h2 id="pt-h-hold">Holdings${badge()}</h2>
       <div id="pt-table">${table([
         { h: "Symbol", f: (r) => routeLink("stock", r.sym) }, { h: "Name", cls: "clip", f: (r) => raw(r.name || "") },
         { h: "Signal", f: (r) => SIGNAL[r.sig] || "–" },
@@ -202,29 +207,31 @@
         { h: "Profit / loss", r: 1, f: (r) => `<span class="${tone(r.pnl)}">${money(r.pnl, 0)}</span> <span class="${tone(r.pnlPct)}">${pct(r.pnlPct, 1)}</span>` },
         { h: "", f: (r) => `<button class="btn q-small" type="button" data-del="${esc(r.sym)}" aria-label="${esc(tr(`Remove ${r.sym}`))}">${icon("close")}</button>` },
       ], s.rows.slice().sort((a, b) => (ok(b.value) ? b.value : -1) - (ok(a.value) ? a.value : -1)), { cards: true })}</div>
-      ${s.rows.some((r) => r.source === "nightly close") ? `<p class="caption">* Last night's closing price, not a live one.</p>` : ""}
-      <p class="caption">Prices checked ${esc(stamp)}, every minute while this tab is open. Costs are in each listing's own currency; values and
-        profit are in US dollars at today's exchange rate, so gains or losses from the currency since you bought are not counted. ${SIGNAL_NOTE}</p>
+      <div id="pt-star">${s.rows.some((r) => r.source === "nightly close") ? `<p class="caption">* Last night's closing price, not a live one.</p>` : ""}</div>
+      <p class="caption"><span id="pt-stamp">${stamp ? `Prices checked ${esc(stamp)}, every minute while this tab is open.` : ""}</span> <span>Costs are in each listing's own currency; values and
+        profit are in US dollars at today's exchange rate, so gains or losses from the currency since you bought are not counted. ${SIGNAL_NOTE}</span></p>
       <section id="pt-split">${riskSplit(s, T)}</section>
       <div class="grid g2">
-        <div><h2>Allocation${fresh(live)}</h2><div class="chart" id="pt-pie" style="min-height:320px"></div></div>
-        <div><h2>Exposure${fresh(live, "scores")}</h2>
+        <div><h2 id="pt-h-alloc">Allocation${badge()}</h2><div class="chart" id="pt-pie" style="min-height:320px"></div></div>
+        <div><h2 id="pt-h-exp">Exposure${badge("scores")}</h2>
           <div class="controls" style="margin-top:0">${chips("by", Object.entries(BY), P.by, false)}</div>
           <div class="chart" id="pt-exp" style="min-height:280px"></div></div>
       </div>
-      <h2>If you had held these for the past year <span id="pt-hist-fresh"></span></h2>
+      <h2 data-nofresh>If you had held these for the past year <span id="pt-hist-fresh"></span></h2>
       <div class="grid g4" id="pt-risk"></div>
       <div class="chart" id="pt-hist" style="min-height:320px"><div class="loading">Loading a year of prices…</div></div>
       <p class="caption">Today's quantities priced at each past close and today's exchange rates, against the S&P 500 scaled to the same
         starting value: a look at how this mix behaved, not your actual past returns (it ignores when you bought and sold).</p>`;
+    const chartable = s.rows.filter((r) => ok(r.value) && ok(r.fx)).map((r) => r.sym).join();
     if (full || !$("#pt-table", out)) {
-      out.innerHTML = body;
+      out.innerHTML = body; P.charted = chartable;
       bindChips(out, "by", P.by, false, () => drawExposure(out, s));
       history(out, s);
     } else {
       const tmp = document.createElement("div"); tmp.innerHTML = body;  // a quote refresh: swap the numbers, keep the charts
-      for (const id of ["pt-table", "pt-split"]) $(`#${id}`, out).replaceWith($(`#${id}`, tmp));
+      for (const id of ["pt-notes", "pt-h-hold", "pt-table", "pt-star", "pt-stamp", "pt-split", "pt-h-alloc", "pt-h-exp"]) $(`#${id}`, out).replaceWith($(`#${id}`, tmp));
       out.querySelector(".grid.g5").replaceWith(tmp.querySelector(".grid.g5"));
+      if (chartable !== P.charted) { P.charted = chartable; history(out, s); }  // a live price arrived for a holding the site doesn't cover
     }
     out.querySelectorAll(".pt-edit").forEach((inp) => inp.addEventListener("change", () => {
       const list = holdings(), h = list.find((x) => x.sym === inp.dataset.sym), v = inp.value === "" ? null : parseFloat(inp.value);
