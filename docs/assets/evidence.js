@@ -46,6 +46,8 @@
     const usesNew = /chronos3/.test(V.chosen), better = 1 - q(V.chosen) / q("avg21");
     const M = s ? Q.SIGNAL_METHODS.map((m) => ({ name: m.name, r: (s.methods[m.id] || {}).results })).filter((x) => x.r) : [];
     const spread = 1 - Math.min(...H.map((r) => r.qlike)) / q("log-HAR");
+    const pairs = A.rows.filter((r) => /\(forecast\)/.test(r.method)).map((r) => [r, A.rows.find((x) => x.method === r.method.replace("(forecast)", "(trailing)"))]).filter((x) => x[1]);
+    const wins = pairs.filter(([f, t]) => f.hold.sharpe > t.hold.sharpe).length, gain = pairs.reduce((t, [f, x]) => t + f.hold.sharpe - x.hold.sharpe, 0) / (pairs.length || 1);
     const st = V.site;
     el.innerHTML = `<h1>Can a newer model build a better portfolio?</h1>
       <p class="lede" style="max-width:70ch">This project tested a pretrained model from December 2026 against much older methods, then ${A.tried} ways to share money between twelve funds. The rules were written down before any result was seen, and everything that was tried is on this page.</p>
@@ -74,6 +76,8 @@
       <details><summary>All results as a table</summary>${table([{ h: "Method", f: (r) => (r.method === A.chosen ? `<b>${esc(tr(r.method))}</b> <span class="badge">${esc(tr("chosen"))}</span>` : esc(tr(r.method))) },
     { h: "Sharpe, choosing years", r: 1, f: (r) => num(r.dev.sharpe, 2) }, { h: "Sharpe, test years", r: 1, f: (r) => num(r.hold.sharpe, 2) }, { h: "Return a year, test years", r: 1, f: (r) => signed(r.hold.cagr, 1) },
     { h: "Swing a year, test years", r: 1, f: (r) => pct(r.hold.vol, 1, false) }, { h: "Worst fall, test years", r: 1, f: (r) => pct(r.hold.max_dd, 0) }], byDev, { cards: true })}</details>
+      ${pairs.length ? `<p style="max-width:72ch"><span>${`Eight rules were run twice, once with plain past swings and once with the chosen forecast. The forecast version had the better Sharpe ratio in ${wins} of ${pairs.length} in the test years, by ${gain >= 0 ? "+" : "−"}${num(Math.abs(gain), 2)} on average.`}</span>
+        <span>${Math.abs(gain) < 0.05 ? "So a better risk forecast barely changed the portfolios: once a month, across broad funds, simple past swings are good enough." : gain > 0 ? "So the better forecast did help the portfolios." : "So the better forecast did not help the portfolios."}</span></p>` : ""}
       <p style="max-width:72ch"><span>${`The method with the best score in the choosing years was ${esc(tr(A.chosen))}. In the test years it came ${rank} of ${A.rows.length}: a Sharpe ratio of ${num(chosen.hold.sharpe, 2)}, against ${num(eq.hold.sharpe, 2)} for equal weight and ${num(mix.hold.sharpe, 2)} for 60/40.`}</span>
         <span>${sure(A.gap.equal) ? (A.gap.equal[0] > 0 ? "Its lead over equal weight is larger than luck would usually give." : "It trailed equal weight by more than luck would usually give.")
     : `The gap to equal weight could be luck: the plausible range runs from ${num(A.gap.equal[1], 2)} to ${num(A.gap.equal[2], 2)}.`}</span></p>

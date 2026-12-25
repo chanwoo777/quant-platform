@@ -143,8 +143,8 @@
           <p class="caption">EBITDA and operating cash flow move together; the rate rise is charged on all debt as extra interest.</p></div>
       </div>
       <h2>Five-year trend${fresh(src)}</h2>
-      <div class="grid g2">${["lev", "cap", "cov", "mar"].map((k) => `<div class="chart" id="cr-${k}" style="min-height:210px"></div>`).join("")}</div>
-      <p class="caption">Debt / EBITDA and EBITDA / interest are drawn up to 30 times; the table has the exact figures.</p>
+      <div class="grid g2">${["lev", "cap", "cov", "mar"].map((k) => `<div><div class="chart" id="cr-${k}" style="min-height:210px"></div></div>`).join("")}</div>
+      <p class="caption">Debt / EBITDA and EBITDA / interest are drawn up to 30 times; the table has the exact figures.${years.some((y) => ok(y.y.da)) && years.some((y) => !ok(y.y.da) && !financial(y.y)) ? " Years without a filed depreciation figure are left out of the EBITDA charts, because they would not compare." : ""}</p>
       <div id="cr-years">${table([
         { h: "", f: (x) => `<b>${esc(x.label)}</b>` }, ...years.map((y) => ({ h: `FY${y.y.year}`, r: 1, f: (x) => x.f(y) }))],
       [{ label: "Grade", f: (y) => badge(y.s.grade) }, { label: "Revenue", f: (y) => won(y.y.revenue) }, { label: "Operating income", f: (y) => won(y.y.op_income) },
@@ -162,10 +162,12 @@
     const trend = (id, title, get, fmt) => plot($(id, root), [{ type: "scatter", mode: "lines+markers", name: tr(title), x, y: years.map(get), line: { color: c.series[0], width: 2 }, marker: { size: 8 },
       hovertemplate: `%{x}: %{y:${fmt}}${fmt.includes("%") ? "" : "x"}<extra></extra>` }],
     layout(210, { showlegend: false, title: { text: tr(title), font: { size: 13 } }, margin: { l: 48, r: 12, t: 34, b: 28 }, yaxis: yaxis({ tickformat: fmt, rangemode: "tozero" }) }));
-    trend("#cr-lev", "Debt / EBITDA (times)", (y) => cap(y.r.debt_ebitda), ".1f");
+    // A year without a depreciation figure has a smaller EBITDA than the others: drawn, it would look like a trend.
+    const like = (y) => ok(y.y.da) || !years.some((z) => ok(z.y.da));
+    trend("#cr-lev", "Debt / EBITDA (times)", (y) => (like(y) ? cap(y.r.debt_ebitda) : null), ".1f");
     trend("#cr-cap", "Debt / (debt + equity)", (y) => (ok(y.r.debt_capital) ? y.r.debt_capital : null), ".0%");
-    trend("#cr-cov", "EBITDA / interest (times)", (y) => cap(y.r.coverage), ".1f");
-    trend("#cr-mar", "EBITDA margin", (y) => (ok(y.r.ebitda_margin) ? y.r.ebitda_margin : null), ".0%");
+    trend("#cr-cov", "EBITDA / interest (times)", (y) => (like(y) ? cap(y.r.coverage) : null), ".1f");
+    trend("#cr-mar", "EBITDA margin", (y) => (like(y) && ok(y.r.ebitda_margin) ? y.r.ebitda_margin : null), ".0%");
     csvFor($("#cr-years", root), () => ({ cols: ["fiscal_year", "grade", "score", "revenue", "op_income", "ebitda", "interest", "debt", "cash", "equity", "cfo", ...Q.CREDIT_FACTORS.map((f) => f.id)],
       rows: years.map((y) => [y.y.year, y.s.grade, y.s.score, y.y.revenue, y.y.op_income, y.r.ebitda, y.y.interest, y.r.debt, y.y.cash, y.y.equity, y.y.cfo, ...Q.CREDIT_FACTORS.map((f) => y.r[f.id])]) }));
     peers(root, d, row);
