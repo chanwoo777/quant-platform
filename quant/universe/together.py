@@ -1,0 +1,62 @@
+"""How much holdings move together: a statistical factor model, small enough for the Portfolio tracker to use in the browser.
+
+Each asset gets K numbers, its correlations with K market-wide factors (principal components of returns). The correlation
+between two holdings is then the sum of the products of their numbers. Tested in research/together_study.py; the rules
+are in research/PROTOCOL.md, part 5. No price can be worked back from the numbers.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+WINDOW = 250  # sessions
+PER_MARKET = 150  # stocks that define the factors, from each market, so the largest list doesn't become the only factor
+
+
+def market(symbol: str) -> str:
+    if symbol.endswith("-USD"):
+        return "coin"
+    return symbol.rsplit(".", 1)[1] if "." in symbol else "US"
+
+
+def returns(close: pd.DataFrame) -> pd.DataFrame:
+    """Daily log returns on weekdays. A closed market returns 0 that day, and a coin's weekend counts on Monday."""
+    x = close.ffill(limit=10)
+    x = x.reindex(pd.bdate_range(x.index[0], x.index[-1]), method="ffill")
+    return np.log(x.where(x > 0)).diff().iloc[1:]
+
+
+def standardise(r: pd.DataFrame, horizon: int) -> pd.DataFrame:
+    """Overlapping `horizon`-day returns of the assets with a full window, extremes pulled in, mean 0 and length 1.
+
+    Seoul closes before New York opens, so one-day returns hide how much they move together; summed days don't."""
+    moved = (r != 0) & r.notna()
+    r = r.loc[:, r.notna().all() & (moved.mean() > 0.8)]
+    z = r.rolling(horizon).sum().iloc[horizon - 1:]
+    sd = z.std()
+    z = z.loc[:, sd > 1e-6]
+    z = (z / z.std()).clip(-5, 5)
+    z = z - z.mean()
+    return z / np.sqrt((z**2).sum())
+
+
+def loadings(r: pd.DataFrame, k: int, horizon: int, seed: int = 7) -> pd.DataFrame:
+    """Each asset's correlation with the first k factors of the window: rows assets, columns factors."""
+    z = standardise(r, horizon)
+    rng = np.random.default_rng(seed)
+    groups = pd.Series(z.columns, index=z.columns).groupby(market)
+    base = [s for _, g in groups for s in rng.permutation(g.to_numpy())[:PER_MARKET]]
+    u, _, _ = np.linalg.svd(z[base].to_numpy(), full_matrices=False)
+    return pd.DataFrame(z.to_numpy().T @ u[:, :k], index=z.columns)
+
+
+def correlation(load: np.ndarray) -> np.ndarray:
+    c = load @ load.T
+    np.fill_diagonal(c, 1.0)
+    return c
+
+
+def portfolio_vol(w: np.ndarray, vol: np.ndarray, corr: np.ndarray) -> float:
+    x = w * vol
+    return float(np.sqrt(max(0.0, x @ corr @ x)))

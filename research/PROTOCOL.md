@@ -173,3 +173,25 @@ are scored on days that had not happened yet.
 - **Decision, once:** when 250 nights of 5-session forecasts have settled (early 2028 if none is missed). The average replaces the
   formula on the site if its loss is lower at both horizons and t at 5 sessions is below -2. If not, the formula stays. The running
   score is public from the first settled night, and nothing is decided early.
+
+---
+
+# Part 5: how much do your holdings move together? (written 26 December 2026, before running it)
+The Portfolio tracker shows the highest risk possible, as if every holding moved together. Risk systems at large investors use a
+factor model instead. This tests whether a small one is right often enough to replace that ceiling.
+
+- **Data:** two years of daily closes for the site's 11,154 stocks, funds and coins, each in its own currency. Exchange rates are left out.
+- **What is on trial:** only the correlations. Every method is given the volatility each holding really had in the test window, so a
+  better or worse volatility forecast can't decide it.
+- **Methods:** all move together (today's ceiling); one average correlation for every pair; and factor models with 1, 3, 5 or 10
+  factors from 2-day or 5-day returns, fitted on the 250 sessions before each date. Eight factor versions, so ten methods in all.
+- **Portfolios:** at each date 500 random ones of each kind, 4 to 12 holdings, random weights: large US stocks, Korean stocks, one US
+  sector, and a mix of US and Korean stocks, funds and coins.
+- **Truth:** the portfolio's real swing over the next 63 sessions, from overlapping 5-day returns.
+- **Score:** QLIKE on the variance, averaged over the four kinds equally.
+- **Choosing:** five dates; the factor version with the lowest score is picked. **Judging:** six later dates whose test windows start after
+  every choosing window has ended; the pick is run once beside the two simple methods.
+- **Use it if:** in the judging dates its score beats both simple methods, and in each of the four kinds the middle ratio of its
+  estimate to the real swing is between 0.85 and 1.15. Otherwise the ceiling stays. The ceiling stays on the page either way.
+- **Known limits:** two years holds few crashes, and in a crash holdings move together more than any average says. Today's list of
+  companies leaves out those that were delisted.
