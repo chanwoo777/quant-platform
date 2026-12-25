@@ -47,3 +47,8 @@ The bias correction uses the last 52 settled forecasts of each asset (about a ye
 ## Amendment 3 (written before any result was seen)
 Equal weight with the same trend rule is added as a method, so the trend rule's effect can be seen on its own. That makes
 19 methods: 2 benchmarks, equal weight with trend, and 4 risk-based methods x 2 risk sources x with or without trend.
+
+## Amendment 4 (written before any result was seen)
+The asset count is 29 funds and 60 stocks (the 25 above was a miscount). Treasury bills are left out of Part 1 because their
+price moves are tick noise. Chronos-3 runs with its cross-series sharing off: by default the series in one batch inform
+each other, and batches here mix dates, so later prices would leak into earlier forecasts.

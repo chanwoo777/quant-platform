@@ -1,4 +1,9 @@
-"""Part 1 of research/PROTOCOL.md: which model forecasts risk best?  python research/vol_study.py ohlc.pkl out_dir [--fm]"""
+"""Part 1 of research/PROTOCOL.md: which model forecasts risk best?  
+
+    python research/vol_study.py ohlc.pkl out_dir                       the simple models
+    python research/vol_study.py ohlc.pkl out_dir --fm MODEL_DIR etf    Chronos-3 (and again with "stock")
+    python research/vol_study.py ohlc.pkl out_dir --score               the comparison
+"""
 from __future__ import annotations
 import sys, time
 from pathlib import Path
@@ -10,6 +15,7 @@ DEV = ("2010-01-01", "2017-12-31")
 HOLD = ("2018-01-01", "2026-12-31")
 CLEAN = ("2025-01-16", "2026-12-31")
 FLOOR = 1e-7
+ETFS = set("SPY QQQ IWM MDY EFA EEM VGK EWJ EWY VNQ TLT IEF SHY LQD HYG TIP GLD SLV DBC USO XLK XLF XLE XLV XLU XLI XLP XLY XLB".split())
 
 
 def daily_variance(d: pd.DataFrame) -> pd.DataFrame:
@@ -55,7 +61,7 @@ def chronos(v, dates, model_dir, ctx=512, batch=256):
     """Zero-shot on log variance: the mean of the path of medians, for both horizons, on the given dates."""
     import torch
     from chronos import Chronos3Pipeline
-    torch.set_num_threads(4)
+    torch.set_num_threads(3)
     pipe = Chronos3Pipeline.from_pretrained(str(model_dir), device_map="cpu")
     lv = np.log(v).to_numpy(dtype="float32")
     pos = v.index.get_indexer(dates)
@@ -65,9 +71,10 @@ def chronos(v, dates, model_dir, ctx=512, batch=256):
     for k in range(0, len(jobs), batch):
         part = jobs[k:k + batch]
         x = torch.from_numpy(np.stack([lv[i - ctx + 1:i + 1, j] for i, j in part]))
-        q, _ = pipe.predict_quantiles(x, prediction_length=max(HORIZONS), quantile_levels=[0.1, 0.5, 0.9])
-        q = (torch.stack([a.squeeze(0) for a in q]) if isinstance(q, list) else q).numpy()
-        q = q.reshape(len(part), max(HORIZONS), 3)
+        # cross_learning off: series in a batch would otherwise see each other, and a batch mixes dates (look-ahead)
+        q, _ = pipe.predict_quantiles(x[:, None, :], prediction_length=max(HORIZONS), quantile_levels=[0.1, 0.5, 0.9],
+                                      cross_learning=False, batch_size=batch)
+        q = torch.stack(q).squeeze(1).numpy()
         sd = (q[..., 2] - q[..., 0]) / 2.563          # log-normal mean from the 10-90% range
         path = np.exp(q[..., 1] + 0.5 * sd ** 2)
         for h in HORIZONS:
@@ -122,11 +129,15 @@ def score(out: Path, v, y):
 
 def main():
     d = pd.read_pickle(sys.argv[1]); out = Path(sys.argv[2]); fm = "--fm" in sys.argv
+    d = d.drop(columns="BIL", level=1)          # Treasury bills are the cash asset, their "variance" is tick noise
     v = daily_variance(d); r = np.log(d["Close"]).diff(); y = targets(v)
     if fm:
         dates = v.loc["2008-06-01":].index[::5]        # every fifth session keeps the run affordable
-        for h, a in chronos(v, dates, sys.argv[sys.argv.index("--fm") + 1]).items():
-            a.to_pickle(out / f"chronos3_{h}.pkl")
+        shard = sys.argv[sys.argv.index("--fm") + 2] if len(sys.argv) > sys.argv.index("--fm") + 2 else "all"
+        etf = [c for c in v.columns if c in ETFS]
+        cols = {"etf": etf, "stock": [c for c in v.columns if c not in etf], "all": list(v.columns)}[shard]
+        for h, a in chronos(v[cols], dates, sys.argv[sys.argv.index("--fm") + 1]).items():
+            a.to_pickle(out / f"chronos3_{h}_{shard}.pkl")
         return
     if "--score" in sys.argv:
         s = score(out, v, y)
