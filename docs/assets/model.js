@@ -54,6 +54,22 @@
   /** The part of the money in the portfolio, the rest in Treasury bills, that holds the forecast swing to `target`. */
   const dial = (vol, target) => (ok(target) && vol > target ? target / vol : 1);
 
+  const FALLS = { 2008: "Financial crisis", 2011: "Euro debt crisis", 2018: "Rate rises and trade dispute", 2020: "Covid-19", 2022: "Inflation and rate rises", 2025: "Tariffs" };
+  /** Every fall of 15% or more in US shares, and what each portfolio did over the same days (model_portfolio.py, market_falls). */
+  function falls(d, split) {
+    const F = [...(d.falls || [])].reverse(), n = (k) => F.filter((x) => x[k] > x.market).length;
+    if (!F.length) return "";
+    const worst = F.reduce((a, b) => (b.market < a.market ? b : a)), date = (s) => esc(s.slice(0, 7));
+    return `<h2>In past market falls ${mq("market-falls")}</h2>
+      <p style="max-width:75ch"><span>${`US shares have fallen 15% or more ${F.length} times since mid-2008.`}</span>
+        <span>${n("mix") === F.length && n("equal") === F.length ? "Both simple portfolios fell less than shares every time, but they still fell." : `60/40 fell less than shares in ${n("mix")} of them.`}</span>
+        <span>${`In the worst one, 10,000 became ${num(10000 * (1 + worst.mix), 0)} in 60/40, ${num(10000 * (1 + worst.equal), 0)} in equal weight and ${num(10000 * (1 + worst.market), 0)} in shares alone.`}</span>
+        ${F.every((x) => x.model > x.mix && x.model > x.equal) ? "<span>The tested rule held up best in these falls, and paid for that calm with low returns in between.</span>" : ""}</p>
+      ${table([{ h: "Market fall", f: (x) => `<b>${esc(tr(FALLS[x.from.slice(0, 4)] || "Market fall"))}</b>${x.from < split ? "*" : ""}` }, { h: "High to low", f: (x) => `${date(x.from)} – ${date(x.to)}` },
+        { h: "US shares", r: 1, f: (x) => signed(x.market, 1) }, ...SERIES.map(([k, l]) => ({ h: l, r: 1, f: (x) => signed(x[k], 1) })), { h: "Shares back at the old high", r: 1, f: (x) => (x.recovered ? date(x.recovered) : "–") }], F, { cards: true })}
+      <p class="caption">US shares are the SPY fund with dividends, from its high to its low at daily closes. The history starts in July 2008, so the first fall leaves out its beginning in 2007. *These years were used to choose the rule, so its result there is flattered.</p>`;
+  }
+
   async function view(el) {
     const d = await load("model.json").catch(() => null);
     if (!d || !d.portfolios) {
@@ -64,7 +80,7 @@
     const dev = A.development.map((x) => x.slice(0, 4)), hold = A.holdout.map((x) => x.slice(0, 4));
     const R = SERIES.map(([k, label]) => ({ k, label, r: A.rows.find((x) => x.method === d.portfolios[k].method) }));
     const rank = (k) => H.findIndex((r) => r.method === d.portfolios[k].method) + 1;
-    const mix = A.gap.mix, why = A.why, rule = R.find((x) => x.k === "model").r;
+    const split = A.holdout[0], mix = A.gap.mix, why = A.why, rule = R.find((x) => x.k === "model").r;
     el.innerHTML = `
       <h1>Portfolio lab</h1>
       <p class="lede" style="max-width:70ch">${rank("model") === A.tried ? `We tested ${A.tried} ways to share money between twelve funds. The rule that looked best on old data came last on new data.`
@@ -101,6 +117,7 @@
       <h2>How all three did</h2>
       <div class="chart-title">${`Growth of 100 since ${dev[0]} (log scale); the shaded years were used to choose the rule`}</div><div class="chart" id="m-growth" style="min-height:380px"></div>
       <div class="chart-title">Fall from the highest point so far, at month ends</div><div class="chart" id="m-dd" style="min-height:240px"></div>
+      ${falls(d, split)}
       <h2><span id="m-fan-h"></span> ${mq("model-range")}</h2>
       <p class="soft" style="max-width:75ch" id="m-mc"></p>
       <div class="chart" id="m-fan" style="min-height:340px"></div>
@@ -148,7 +165,7 @@
         <p class="caption">${`Far above means more than 25% over the limit. Without a limit, ${t.over.none} of ${t.quarters} quarters were far above 8%. These years were not unseen any more, so this checks the tool and picks nothing.`}</p>`;
     }
 
-    const g = d.growth, c = pal(), split = A.holdout[0];
+    const g = d.growth, c = pal();
     const shade = [{ type: "rect", xref: "x", yref: "paper", x0: g.dates[0], x1: split, y0: 0, y1: 1, fillcolor: c.muted, opacity: 0.1, line: { width: 0 }, layer: "below" }];
     const line = (k, label, y, extra) => Object.assign({ type: "scatter", mode: "lines", name: label, x: g.dates, y, line: { color: color(k), width: 2 } }, extra);
     plot($("#m-growth", el), SERIES.map(([k, l]) => line(k, l, g[k], { hovertemplate: "%{y:.0f}" })), layout(400, { shapes: shade, yaxis: yaxis({ type: "log", side: "right" }), xaxis: dateAxis() }));

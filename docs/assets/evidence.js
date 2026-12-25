@@ -27,7 +27,7 @@
   function trial(T) {
     const names = [["formula", "The formula"], ["newer", "Chronos-3"], ["average", "Average of both"]], S = T.score, n5 = S["5"].nights, n21 = S["21"].nights;
     const lead = n5 ? names.reduce((a, b) => (S["5"].mean[b[0]] < S["5"].mean[a[0]] ? b : a)) : null;
-    return `<h2>The newer model, live${fresh({ provider: "Nightly model", label: "Live trial", asOf: T.as_of, expect: 1 })}</h2>
+    return `<h2>The newer model, live ${mq("live-trial")}${fresh({ provider: "Nightly model", label: "Live trial", asOf: T.as_of, expect: 1 })}</h2>
       <p style="max-width:72ch"><span>${`Since ${T.started}, both models forecast ${T.assets} funds and stocks every night, before the days they forecast have happened.`}</span>
         <span>${`After ${T.need} settled nights the average of both replaces the site's formula only if it is clearly better. Nothing is decided early.`}</span>
         <span>${n5 ? `${n5} nights have settled so far. Lowest error for the next week: ${esc(tr(lead[1]))}.` : "The first night settles after five trading days."}</span></p>

@@ -164,6 +164,17 @@ def test_model_document_adds_up(monkeypatch):
     json.dumps(m)
 
 
+def test_market_falls_run_from_the_high_to_the_lowest_close_before_a_new_high():
+    days = pd.bdate_range("2020-01-01", periods=9)
+    close = pd.Series([100, 110, 90, 95, 80, 111, 105, 120, 100.0], index=days)  # -27% with a bounce inside, -5%, then -17% still open
+    half = pd.DataFrame({"mix": close.pct_change().fillna(0) / 2})
+    first, second = model_portfolio.market_falls(close, half)
+    assert (first["from"], first["to"], first["recovered"]) == tuple(f"{days[i]:%Y-%m-%d}" for i in (1, 4, 5))
+    assert first["market"] == pytest.approx(80 / 110 - 1, abs=1e-4)
+    assert first["mix"] == pytest.approx((1 - 20 / 220) * (1 + 5 / 180) * (1 - 15 / 190) - 1, abs=1e-4)
+    assert second["recovered"] is None and second["market"] == pytest.approx(100 / 120 - 1, abs=1e-4)
+
+
 def test_a_half_downloaded_day_is_dropped():
     d = pd.concat({s: walk(n=30, start="2026-01-01") for s in ("AA", "BB")}, axis=1).swaplevel(axis=1).sort_index(axis=1)
     d.loc[d.index[-1], ("Close", "BB")] = np.nan

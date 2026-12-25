@@ -81,6 +81,26 @@ def risk_shares(w: np.ndarray, cov: np.ndarray) -> np.ndarray:
     return m / m.sum() if m.sum() > 0 else m
 
 
+def market_falls(close: pd.Series, returns: pd.DataFrame, depth: float = 0.15) -> list[dict]:
+    """Every fall of at least `depth` from a high in `close`, and what each portfolio returned from that high to the low.
+
+    A fall runs until a new high, so one long decline counts once, at its lowest point.
+    """
+    close = close.dropna()
+    peak, out = close.cummax(), []
+    for _, x in close.groupby((close >= peak).cumsum()):  # each group starts at a high and holds the days below it
+        low = x.idxmin()
+        fall = float(x[low] / x.iloc[0] - 1)
+        if fall > -depth:
+            continue
+        span = returns.loc[(returns.index > x.index[0]) & (returns.index <= low)]
+        after = close.loc[low:]
+        back = after[after >= x.iloc[0]]
+        out.append({"from": f"{x.index[0]:%Y-%m-%d}", "to": f"{low:%Y-%m-%d}", "recovered": f"{back.index[0]:%Y-%m-%d}" if len(back) else None,
+                    "market": round(fall, 4), **{k: round(float((1 + span[k]).prod() - 1), 4) for k in returns}})
+    return out
+
+
 def document(d: pd.DataFrame, rules: dict, forecast: pd.DataFrame | None = None) -> dict:
     from research import alloc_study as study
 
@@ -113,6 +133,7 @@ def document(d: pd.DataFrame, rules: dict, forecast: pd.DataFrame | None = None)
         "funds": [{"s": s, "vol": None if vols[s] is None else round(vols[s], 4), "vol_month_ago": None if ago[s] is None else round(ago[s], 4)} for s in funds],
         "portfolios": {k: holds(v) for k, v in label.items()},  # funds: [weight, a month earlier, share of the risk]
         "growth": {"dates": [f"{t:%Y-%m-%d}" for t in monthly.index], **{k: [round(float(x), 2) for x in monthly[v]] for k, v in label.items()}},
+        "falls": market_falls(d["Close"]["SPY"].loc[first:], res.rename(columns={v: k for k, v in label.items()})[list(label)]),
         "since_choice": {"from": f"{chosen_on:%Y-%m-%d}", "sessions": int(len(since)), **{k: round(float((1 + since[v]).prod() - 1), 5) for k, v in label.items()}},
         "study": rules,
     }
