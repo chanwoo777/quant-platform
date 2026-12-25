@@ -155,3 +155,21 @@ Test years 2018 to 2026; the fixed share is the dial's own average share. Gap: S
 - **Timing did not pay in these years:** the fixed share had the better Sharpe ratio every time, clearly so for equal weight. In 2008
   to 2017 the order was the other way round, by amounts that could be luck.
 - **What the page says:** the dial controls risk, and is not a way to earn more.
+
+---
+
+# Part 4: the newer model on trial, live (written 26 December 2026, 02:25 KST, before the first forecast)
+Averaging Chronos-3 with the formula did better after the choice was made, too late to use fairly. So both now run every night and
+are scored on days that had not happened yet.
+
+- **Contenders:** the site's formula (one-year log-HAR, `quant/universe/risk.py`), Chronos-3 mini at one fixed version, and their
+  geometric average. The model is run as in Part 1: 512 days of log variance, one series at a time.
+- **Assets and horizons:** the same 29 funds and 60 stocks; 5 and 21 sessions ahead.
+- **Same bias correction for all:** each forecast is multiplied by the average of actual over forecast in that asset's settled forecasts of
+  the last 300 sessions (each ratio capped at 20). Forecasts made in the study fill that window at the start; they are never scored.
+- **Recording:** one forecast a night, dated by the last finished US session, stored when it is made. A missed night is left out,
+  never filled in later.
+- **Score:** QLIKE against the variance that followed, averaged over assets, then nights; Diebold-Mariano t with the horizon as lags.
+- **Decision, once:** when 250 nights of 5-session forecasts have settled (early 2028 if none is missed). The average replaces the
+  formula on the site if its loss is lower at both horizons and t at 5 sessions is below -2. If not, the formula stays. The running
+  score is public from the first settled night, and nothing is decided early.
