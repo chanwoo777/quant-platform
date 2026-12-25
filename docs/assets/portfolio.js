@@ -185,15 +185,14 @@
         { h: "Signal", f: (r) => SIGNAL[r.sig] || "–" },
         { h: "Quantity", r: 1, f: (r) => `<input class="pt-edit" type="number" min="0" step="any" value="${esc(String(r.qty))}" data-sym="${esc(r.sym)}" data-k="qty" aria-label="${esc(tr(`Quantity of ${r.sym}`))}">` },
         { h: "Cost / share", r: 1, f: (r) => `<input class="pt-edit" type="number" min="0" step="any" value="${ok(r.cost) ? esc(String(r.cost)) : ""}" data-sym="${esc(r.sym)}" data-k="cost" aria-label="${esc(tr(`Cost per share of ${r.sym}`))}">` },
-        { h: "Price", r: 1, f: (r) => `${ok(r.price) ? num(r.price, r.price >= 1000 ? 0 : 2) : "–"} <span class="muted">${esc(r.cur)}</span>` },
+        { h: "Price", r: 1, f: (r) => `${ok(r.price) ? num(r.price, r.price >= 1000 ? 0 : 2) : "–"} <span class="muted" title="${esc(tr(r.source))}">${esc(r.cur)}${r.source === "nightly close" ? "*" : ""}</span>` },
         { h: "Today", r: 1, f: (r) => `<span class="${tone(r.dayPct)}">${pct(r.dayPct, 2)}</span>` },
         { h: "Value (USD)", r: 1, f: (r) => money(r.value, 0) }, { h: "Weight", r: 1, f: (r) => pct(r.weight, 1, false) },
         { h: "Forecast risk", r: 1, f: (r) => riskChip(r.fv) },
-        { h: "Profit / loss", r: 1, f: (r) => `<span class="${tone(r.pnl)}">${money(r.pnl, 0)}</span>` },
-        { h: "P/L %", r: 1, f: (r) => `<span class="${tone(r.pnlPct)}">${pct(r.pnlPct, 1)}</span>` },
-        { h: "Price from", cls: "clip", f: (r) => `<span class="muted">${esc(r.source)}</span>` },
+        { h: "Profit / loss", r: 1, f: (r) => `<span class="${tone(r.pnl)}">${money(r.pnl, 0)}</span> <span class="${tone(r.pnlPct)}">${pct(r.pnlPct, 1)}</span>` },
         { h: "", f: (r) => `<button class="btn q-small" type="button" data-del="${esc(r.sym)}" aria-label="${esc(tr(`Remove ${r.sym}`))}">${icon("close")}</button>` },
-      ], s.rows.slice().sort((a, b) => (ok(b.value) ? b.value : -1) - (ok(a.value) ? a.value : -1)), { tall: true })}</div>
+      ], s.rows.slice().sort((a, b) => (ok(b.value) ? b.value : -1) - (ok(a.value) ? a.value : -1)), { cards: true })}</div>
+      ${s.rows.some((r) => r.source === "nightly close") ? `<p class="caption">* Last night's closing price, not a live one.</p>` : ""}
       <p class="caption">Prices checked ${esc(stamp)}, every minute while this tab is open. Costs are in each listing's own currency; values and
         profit are in US dollars at today's exchange rate, so gains or losses from the currency since you bought are not counted. ${SIGNAL_NOTE}</p>
       <section id="pt-split">${riskSplit(s.rows)}</section>
@@ -239,7 +238,7 @@
     const field = [...P.by][0], ex = Q.exposure(s.rows, field).slice(0, 12).reverse();
     plot($("#pt-exp", out), [{ type: "bar", orientation: "h", x: ex.map((e) => e.weight), y: ex.map((e) => tr(String(e.key))), marker: { color: pal().series[0] },
       text: ex.map((e) => `${(e.weight * 100).toFixed(1)}%`), textposition: "outside", hovertemplate: "%{y}: %{x:.1%}<extra></extra>", name: BY[field] }],
-    layout(Math.max(220, 34 * ex.length + 60), { showlegend: false, xaxis: { tickformat: ".0%", showgrid: false, automargin: true }, yaxis: yaxis({ showgrid: false }) }));
+    layout(Math.max(220, 34 * ex.length + 60), { showlegend: false, xaxis: { tickformat: ".0%", showgrid: false, automargin: true, range: [0, 1.18 * Math.max(0.01, ...ex.map((e) => e.weight || 0))] }, yaxis: yaxis({ showgrid: false }) }));
   }
   async function history(out, s) {
     const el = $("#pt-hist", out), priced = s.rows.filter((r) => ok(r.value) && ok(r.fx));

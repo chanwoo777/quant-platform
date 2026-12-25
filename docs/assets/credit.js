@@ -117,7 +117,7 @@
     const noDa = !ok(last.y.da) && !financial(last.y), report = d.reports[String(Math.max(...Object.keys(d.reports).map(Number)))];
     out.innerHTML = `
       <div class="pc-title"><h2 style="margin:0">${raw(d.name)} <span class="soft">${raw(d.name_en || "")}</span></h2>
-        <span class="muted">${esc(d.ticker)}${row && row.sec ? ` · ${esc(tr(row.sec))}` : ""} · ${esc(last.y.fs === "CFS" ? "consolidated" : "separate")} statements</span>
+        <span class="muted">${esc(d.ticker)}${row && row.sec ? ` · ${esc(tr(row.sec))}` : ""} · ${esc(tr(last.y.fs === "CFS" ? "consolidated statements" : "separate statements"))}</span>
         ${routeLink("stock", d.ticker, "Chart and signals →")}</div>
       <div class="grid g5">
         ${kpi(`Indicative grade, FY${last.y.year}`, badge(last.s.grade), `score ${num(last.s.score, 2)} on 1 (AAA) to 7 (CCC)`, "Weighted scorecard of five ratios; not a credit rating", "credit-scorecard")}
@@ -161,7 +161,7 @@
     const x = years.map((y) => `FY${y.y.year}`), c = pal(), cap = (v) => (v === Infinity || !ok(v) ? null : Math.min(v, 30));
     const trend = (id, title, get, fmt) => plot($(id, root), [{ type: "scatter", mode: "lines+markers", name: tr(title), x, y: years.map(get), line: { color: c.series[0], width: 2 }, marker: { size: 8 },
       hovertemplate: `%{x}: %{y:${fmt}}${fmt.includes("%") ? "" : "x"}<extra></extra>` }],
-    layout(210, { showlegend: false, title: { text: tr(title), font: { size: 13 } }, margin: { l: 48, r: 12, t: 34, b: 28 }, yaxis: yaxis({ tickformat: fmt, rangemode: "tozero" }) }));
+    layout(210, { showlegend: false, title: { text: tr(title), font: { size: 13 } }, margin: { l: 48, r: 12, t: 34, b: 28 }, yaxis: yaxis({ tickformat: fmt === ".1f" ? ".2~f" : fmt, rangemode: "tozero" }) }));
     // A year without a depreciation figure has a smaller EBITDA than the others: drawn, it would look like a trend.
     const like = (y) => ok(y.y.da) || !years.some((z) => ok(z.y.da));
     trend("#cr-lev", "Debt / EBITDA (times)", (y) => (like(y) ? cap(y.r.debt_ebitda) : null), ".1f");
