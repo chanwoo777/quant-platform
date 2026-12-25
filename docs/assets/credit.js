@@ -70,6 +70,14 @@
     });
   }
 
+  /** Filings by holders of 5% or more. Names are shown for organisations only; `co` adds the company column. */
+  const holderTable = (rows, co) => table([
+    { h: "Filed", f: (h) => link(h.url, esc(h.d)) }, ...(co ? [{ h: "Company", f: (h) => `<a href="#/credit/${esc(h.c)}"><b>${raw(h.co)}</b></a>` }] : []),
+    { h: "Holder", f: (h) => (h.n ? raw(h.n) : '<span class="muted">Named on the filing</span>') },
+    { h: "Stake", r: 1, f: (h) => `${num(h.pct, 2)}%` }, { h: "Change", r: 1, f: (h) => `<span class="${tone(h.chg)}">${h.chg > 0 ? "+" : "−"}${num(Math.abs(h.chg), 2)} pp</span>` },
+  ], rows, { cards: true, empty: "No filing changed a stake in the last twelve months." });
+  const HOLDER_NOTE = "Korean law makes anyone who holds 5% or more of a listed company report it, and report again when the stake moves by a point. A filing can be a few days older than its trade.";
+
   /** Every company's latest grade: the distribution and a sortable list. */
   function overview(root) {
     const rows = C.index.companies.map((c) => {
@@ -88,7 +96,10 @@
         { h: "Debt / EBITDA", r: 1, f: (x) => ratioText("debt_ebitda", x.r.debt_ebitda) }, { h: "EBITDA / interest", r: 1, f: (x) => ratioText("coverage", x.r.coverage) },
         { h: "EBITDA margin", r: 1, f: (x) => ratioText("ebitda_margin", x.r.ebitda_margin) }, { h: "Debt / capital", r: 1, f: (x) => ratioText("debt_capital", x.r.debt_capital) },
       ], rows, { tall: true, cards: true })}</div>
-      <p class="caption">Latest fiscal year in each company's annual report; "Change" compares it with the year before. Search above for a company's full analysis.</p>`;
+      <p class="caption">Latest fiscal year in each company's annual report; "Change" compares it with the year before. Search above for a company's full analysis.</p>
+      ${(C.index.stakes || []).length ? `<h2>Big holders on the move${fresh({ provider: "OpenDART (FSS)", label: "5% filings", asOf: src.asOf })}</h2>
+        <p class="soft">Holders of 5% or more whose stake moved by at least one point, filed in the last 60 days.</p>
+        <div id="cr-stakes">${holderTable(C.index.stakes, true)}</div><p class="caption">${HOLDER_NOTE}</p>` : ""}`;
     plot($("#cr-dist", root), [{ type: "bar", x: Q.CREDIT_GRADES, y: counts, marker: { color: pal().series[0] }, text: counts.map(String), textposition: "outside", cliponaxis: false, name: "Companies" }],
       layout(260, { showlegend: false, yaxis: yaxis({ title: { text: tr("Number of companies") } }) }));
     csvFor($("#cr-list", root), () => ({ cols: ["ticker", "name", "fiscal_year", "grade", "score", "debt_ebitda", "coverage", "ebitda_margin", "debt_capital", "cfo_debt"],
@@ -132,7 +143,8 @@
           <p class="caption">EBITDA and operating cash flow move together; the rate rise is charged on all debt as extra interest.</p></div>
       </div>
       <h2>Five-year trend${fresh(src)}</h2>
-      <div class="grid g2"><div class="chart" id="cr-lev" style="min-height:280px"></div><div class="chart" id="cr-cov" style="min-height:280px"></div></div>
+      <div class="grid g2">${["lev", "cap", "cov", "mar"].map((k) => `<div class="chart" id="cr-${k}" style="min-height:210px"></div>`).join("")}</div>
+      <p class="caption">Debt / EBITDA and EBITDA / interest are drawn up to 30 times; the table has the exact figures.</p>
       <div id="cr-years">${table([
         { h: "", f: (x) => `<b>${esc(x.label)}</b>` }, ...years.map((y) => ({ h: `FY${y.y.year}`, r: 1, f: (x) => x.f(y) }))],
       [{ label: "Grade", f: (y) => badge(y.s.grade) }, { label: "Revenue", f: (y) => won(y.y.revenue) }, { label: "Operating income", f: (y) => won(y.y.op_income) },
@@ -142,15 +154,18 @@
         { label: "Current ratio", f: (y) => (ok(y.r.current_ratio) ? `${num(y.r.current_ratio, 2)}x` : "–") }])}</div>
       <p class="caption">${report && report.url ? `Source: ${link(report.url, "the latest annual report on DART")}. ` : ""}Amounts in won. Each report also restates the two years before it; the newest report's figures are used.
         Depreciation and amortisation come from the cash flow statement or, failing that, the XBRL notes.${years.some((y) => !ok(y.y.da) && !financial(y.y)) ? " * EBITDA is operating income for that year: no depreciation figure was filed in a form that can be read (DART tags the notes from fiscal 2023 onwards)." : ""}</p>
+      ${d.holders ? `<h2>Holders of 5% or more${fresh({ provider: "OpenDART (FSS)", label: "5% filings", asOf: src.asOf })}</h2>
+        <p class="soft">Filings of the last twelve months that changed a stake.</p>${holderTable(d.holders)}<p class="caption">${HOLDER_NOTE}</p>` : ""}
       <h2>Peers${fresh(src)}</h2><div id="cr-peers"></div>`;
     $("#st-out", root) && bindStress(root, last.y);
     const x = years.map((y) => `FY${y.y.year}`), c = pal(), cap = (v) => (v === Infinity || !ok(v) ? null : Math.min(v, 30));
-    plot($("#cr-lev", root), [{ type: "scatter", mode: "lines+markers", name: "Debt / EBITDA", x, y: years.map((y) => cap(y.r.debt_ebitda)), line: { color: c.series[0] } },
-      { type: "scatter", mode: "lines+markers", name: "Debt / capital", x, y: years.map((y) => (ok(y.r.debt_capital) ? y.r.debt_capital * 10 : null)), line: { color: c.series[1], dash: "dot" }, hovertemplate: "%{customdata}<extra>Debt / capital</extra>", customdata: years.map((y) => pct(y.r.debt_capital, 1, false)) }],
-    layout(280, { title: { text: tr("Leverage (debt / capital shown ×10)"), font: { size: 13 } }, yaxis: yaxis() }));
-    plot($("#cr-cov", root), [{ type: "scatter", mode: "lines+markers", name: "EBITDA / interest", x, y: years.map((y) => cap(y.r.coverage)), line: { color: c.series[2] } },
-      { type: "bar", name: "EBITDA margin", x, y: years.map((y) => y.r.ebitda_margin), yaxis: "y2", marker: { color: c.series[3], opacity: 0.45 } }],
-    layout(280, { title: { text: tr("Interest cover and margin"), font: { size: 13 } }, yaxis: yaxis(), yaxis2: yaxis({ overlaying: "y", side: "right", tickformat: ".0%", showgrid: false }) }));
+    const trend = (id, title, get, fmt) => plot($(id, root), [{ type: "scatter", mode: "lines+markers", name: tr(title), x, y: years.map(get), line: { color: c.series[0], width: 2 }, marker: { size: 8 },
+      hovertemplate: `%{x}: %{y:${fmt}}${fmt.includes("%") ? "" : "x"}<extra></extra>` }],
+    layout(210, { showlegend: false, title: { text: tr(title), font: { size: 13 } }, margin: { l: 48, r: 12, t: 34, b: 28 }, yaxis: yaxis({ tickformat: fmt, rangemode: "tozero" }) }));
+    trend("#cr-lev", "Debt / EBITDA (times)", (y) => cap(y.r.debt_ebitda), ".1f");
+    trend("#cr-cap", "Debt / (debt + equity)", (y) => (ok(y.r.debt_capital) ? y.r.debt_capital : null), ".0%");
+    trend("#cr-cov", "EBITDA / interest (times)", (y) => cap(y.r.coverage), ".1f");
+    trend("#cr-mar", "EBITDA margin", (y) => (ok(y.r.ebitda_margin) ? y.r.ebitda_margin : null), ".0%");
     csvFor($("#cr-years", root), () => ({ cols: ["fiscal_year", "grade", "score", "revenue", "op_income", "ebitda", "interest", "debt", "cash", "equity", "cfo", ...Q.CREDIT_FACTORS.map((f) => f.id)],
       rows: years.map((y) => [y.y.year, y.s.grade, y.s.score, y.y.revenue, y.y.op_income, y.r.ebitda, y.y.interest, y.r.debt, y.y.cash, y.y.equity, y.y.cfo, ...Q.CREDIT_FACTORS.map((f) => y.r[f.id])]) }));
     peers(root, d, row);

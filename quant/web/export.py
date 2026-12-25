@@ -693,9 +693,14 @@ def export_credit(out: Path, data_dir: Path) -> dict | None:
         if not years:
             continue
         size += write(folder / f"{c['stock_code']}.json", {"ticker": c["ticker"], "code": c["stock_code"], "name": c["name"],
-                                                        "name_en": c["name_en"], "years": years, "reports": c.get("reports", {})})
+                                                        "name_en": c["name_en"], "years": years, "reports": c.get("reports", {}),
+                                                        **({"holders": c["holders"]} if "holders" in c else {})})
         index.append({"t": c["ticker"], "c": c["stock_code"], "n": c["name"], "e": c["name_en"], "y": years[-2:]})
-    size += write(folder / "index.json", {"fetched_at": doc.get("fetched_at"), "latest_year": doc.get("latest_year"), "companies": index})
+    since = f"{pd.Timestamp(doc['fetched_at']).tz_localize(None) - pd.Timedelta(days=60):%Y-%m-%d}"
+    moves = [{"c": c["stock_code"], "t": c["ticker"], "co": c["name"], **h} for c in doc.get("companies", []) for h in c.get("holders", [])
+             if h["d"] >= since and abs(h["chg"]) >= 1]  # a holder of 5% or more moved by at least a point
+    moves.sort(key=lambda h: h["d"], reverse=True)
+    size += write(folder / "index.json", {"fetched_at": doc.get("fetched_at"), "latest_year": doc.get("latest_year"), "companies": index, "stakes": moves[:40]})
     return {"companies": len(index), "bytes": size}
 
 

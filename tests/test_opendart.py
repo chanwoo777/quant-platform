@@ -97,6 +97,8 @@ class FakeSession:
                 z.writestr("CORPCODE.xml", "<result><list><corp_code>00126380</corp_code><corp_name>삼성전자</corp_name>"
                            "<corp_eng_name>SAMSUNG</corp_eng_name><stock_code>005930</stock_code></list></result>")
             resp._content = buf.getvalue()
+        elif "majorstock" in url:
+            resp._content = b'{"status": "013", "message": "no data"}'
         else:
             fs, year = params["fs_div"], params["bsns_year"]
             body = {"status": "013", "message": "조회된 데이타가 없습니다."} if fs == "CFS" or year == "2022" else {"status": "000", "list": ROWS}
@@ -114,9 +116,10 @@ def test_refresh_caches_reports_and_falls_back_to_separate_statements(tmp_path, 
     c = doc["companies"][0]
     assert [y["year"] for y in c["years"]] == [2023, 2024, 2025] and c["years"][-1]["fs"] == "OFS"  # 2022's report wasn't filed
     assert c["reports"]["2025"]["url"].endswith("rcpNo=20260310000123")
+    assert c["holders"] == []
     first = len(fake.calls)
     opendart.refresh(tmp_path, {"005930": "005930.KS"}, today=datetime(2026, 11, 13))
-    assert len(fake.calls) == first  # everything came from the cache
+    assert [url for url, _ in fake.calls[first:]] == [opendart.HOLDERS_URL]  # the reports came from the cache; filings are asked for daily
     assert "a" * 40 not in json.dumps(doc)  # the key never reaches the published data
 
 
@@ -141,6 +144,21 @@ def test_export_writes_index_and_company_files(tmp_path):
     company = json.loads((out / "credit" / "005930.json").read_text(encoding="utf-8"))
     assert [y["year"] for y in company["years"]] == [2023, 2024, 2025] and company["years"][-1]["ebitda"] == 1650
     assert export.export_credit(tmp_path / "other", tmp_path / "nothing") is None
+
+
+def test_holder_filings_keep_real_changes_and_leave_private_people_unnamed():
+    def row(no, day, name, stake, change):
+        return {"rcept_no": no, "rcept_dt": day, "repror": name, "stkrt": stake, "stkrt_irds": change}
+
+    got = opendart.holder_filings([
+        row("1", "2026-12-01", "국민연금공단", "8.10", "-1.02"), row("1", "2026-12-01", "국민연금공단", "8.10", "-1.02"),  # listed twice
+        row("2", "2026-12-04", "BlackRock Fund\n Advisors", "5.01", "5.01"), row("3", "2026-12-05", "홍길동", "19.69", "0.30"),
+        row("4", "2026-12-06", "국민연금공단", "8.10", "0.00"),  # nothing moved
+        row("5", "2024-01-01", "국민연금공단", "9.00", "1.00")], "2025-12-26")
+    assert opendart.holder_filings([row("6", "2026-12-07", "카카오", "73.19", "-0.07")], "2025-12-26", frozenset({"카카오"}))[0]["n"] == "카카오"
+    assert [(h["d"], h["n"], h["pct"], h["chg"]) for h in got] == [
+        ("2026-12-05", None, 19.69, 0.30), ("2026-12-04", "BlackRock Fund Advisors", 5.01, 5.01), ("2026-12-01", "국민연금공단", 8.10, -1.02)]
+    assert got[0]["url"].endswith("rcpNo=3") and "홍길동" not in json.dumps(got, ensure_ascii=False)
 
 
 def test_financial_liabilities_stand_in_when_borrowings_arent_itemised():

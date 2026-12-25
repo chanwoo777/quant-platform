@@ -35,6 +35,7 @@ CORP_CODE_URL = "https://opendart.fss.or.kr/api/corpCode.xml"
 STATEMENTS_URL = "https://opendart.fss.or.kr/api/fnlttSinglAcntAll.json"
 REPORT_URL = "https://dart.fss.or.kr/dsaf001/main.do?rcpNo={}"
 XBRL_URL = "https://opendart.fss.or.kr/api/fnlttXbrl.xml"  # the report's XBRL files (zip), notes included
+HOLDERS_URL = "https://opendart.fss.or.kr/api/majorstock.json"  # filings by holders of 5% or more (주식등의 대량보유상황보고서)
 ANNUAL = "11011"  # reprt_code of the annual business report (사업보고서)
 LATEST_REFRESH = timedelta(days=30)
 NO_DATA, RATE_LIMIT = "013", "020"
@@ -295,6 +296,16 @@ class Client:
         path.write_text("{}", encoding="utf-8")  # not filed: remembered, re-asked with the latest year's refresh
         return None
 
+    def holders(self, corp_code: str) -> list[dict]:
+        """Every 5% filing about a company OpenDART lists (about two years)."""
+        body = self.get(HOLDERS_URL, corp_code=corp_code).json()
+        status = str(body.get("status"))
+        if status == RATE_LIMIT:
+            raise DartError("OpenDART's daily request limit was reached; the rest waits for tomorrow")
+        if status not in ("000", NO_DATA):
+            raise DartError(f"OpenDART status {status}: {body.get('message')}")
+        return body.get("list") or []
+
     def xbrl_da(self, rcept_no: str, fs: str) -> dict[int, float]:
         """D&A by fiscal year from one report's XBRL notes, cached (a filed report doesn't change)."""
         path = self.cache / f"xbrl_{rcept_no}_{fs}.json"
@@ -314,6 +325,27 @@ class Client:
             raise DartError("OpenDART's daily request limit was reached; the rest waits for tomorrow")
         path.write_text(json.dumps(out), encoding="utf-8")
         return out
+
+
+ORGANISATION = re.compile(r"공단|공사|은행|증권|자산|운용|투자|보험|생명|화재|캐피탈|홀딩스|지주|재단|학원|조합|회사|\(주\)|㈜|그룹|전자|물산|"
+                          r"\b(?:inc|ltd|llc|lp|plc|corp|co|company|limited|fund|funds|trust|bank|capital|partners|management|advis[eo]rs?|"
+                          r"group|holdings|investments?|asset|research|securities|international|s\.?a|ag|n\.?v|gmbh)\b", re.I)
+
+
+def holder_filings(rows: list[dict], since: str, companies: frozenset = frozenset()) -> list[dict]:
+    """Filings by holders of 5% or more since a date, newest first: {d, n, pct, chg, url}. Stakes are percent of the
+    voting shares; `n` is None unless the holder is clearly an organisation (by its words, or a name in `companies`),
+    because the site doesn't list people by name. Filings that left the
+    stake as it was (contracts, addresses) are dropped, and so are repeats of the same filing."""
+    out, seen = [], set()
+    for r in rows:
+        day, no, stake, change = r.get("rcept_dt") or "", r.get("rcept_no"), amount(r.get("stkrt")), amount(r.get("stkrt_irds"))
+        if day < since or no in seen or stake is None or not change:
+            continue
+        seen.add(no)
+        name = " ".join((r.get("repror") or "").split())
+        out.append({"d": day, "n": name if ORGANISATION.search(name) or name in companies else None, "pct": stake, "chg": change, "url": REPORT_URL.format(no)})
+    return sorted(out, key=lambda x: x["d"], reverse=True)
 
 
 def latest_year(today: datetime | None = None) -> int:
@@ -421,6 +453,16 @@ def refresh(cache: Path | None = None, tickers: dict[str, str] | None = None, to
             missing.append(ticker)
     doc = {"fetched_at": datetime.now().astimezone().isoformat(timespec="seconds"), "latest_year": latest_year(today),
            "companies": companies, "missing": missing, "errors": errors[:50], "calls": client.calls}
+    listed = frozenset(v["name"] for v in codes.values() if v.get("name"))
+    for c in companies:  # a failed call leaves the company without the list, never without its figures
+        try:
+            c["holders"] = holder_filings(client.holders(c["corp_code"]), f"{(today or datetime.now()) - timedelta(days=365):%Y-%m-%d}", listed)[:12]
+        except DartError as exc:
+            errors.append(f"{c['ticker']} holders: {exc}")
+            if "limit" in str(exc):
+                break
+    doc["calls"] = client.calls
+    doc["errors"] = errors[:50]
     (cache / "credit.json").write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
     log.info("OpenDART: %d companies, %d without statements, %d errors, %d calls", len(companies), len(missing), len(errors), client.calls)
     return doc

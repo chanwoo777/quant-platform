@@ -316,6 +316,13 @@
       "Monthly from OpenDART for the latest year (past years don't change); computed in your browser.",
       "Not a credit rating: the bands follow the shape of agencies' published ratio medians for industrial companies, but business risk, industry, group support, liquidity and governance are left out, and banks and insurers don't fit these ratios at all.",
       "quant/ingestion/opendart.py · extract; docs/assets/quant.js · creditRatios, creditScore"],
+    ["five-percent", "Pairs, portfolio and credit", "Holders of 5% or more",
+      "Filings on the Credit page that changed the stake of a holder of 5% or more.",
+      "", "OpenDART's large-holding reports, read every night. Only organisations are named here; for anyone else the filing itself has the name.",
+      "The last twelve months for a company; on the overview, moves of at least one percentage point in the last 60 days.",
+      SCHEDULE,
+      "Executives' own share filings are left out on purpose: they mix purchases with share grants and with the first report of a newly appointed executive, so a count of them would look like buying that did not happen.",
+      "quant/ingestion/opendart.py · holder_filings"],
     // ---- Forecast risk and the model portfolio ---------------------------------------------------------
     ["forecast-risk", "Forecast risk and the model portfolio", "Forecast risk",
       "How far a price is likely to move over the next 21 sessions, as a yearly percentage (one standard deviation). A heterogeneous autoregressive (HAR) model on daily range variance: the last day, week, month and quarter, plus the size of recent losses. It says nothing about direction.",
