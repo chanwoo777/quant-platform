@@ -47,6 +47,7 @@ button, input, select { font: inherit; color: inherit; }
 .pos { color: var(--good); }
 .neg { color: var(--bad); }
 h1, h2, .brand { font-stretch: 90%; text-wrap: balance; }
+html:lang(ko) :is(h1, h2, h3, p, li, summary) { word-break: keep-all; overflow-wrap: anywhere; }  /* Korean breaks between words, not inside them */
 :where(#view) p { max-width: 90ch; text-wrap: pretty; }
 h1 { font-size: clamp(1.7rem, 3vw, 2.3rem); line-height: 1.15; font-weight: 700; margin: 30px 0 8px; letter-spacing: -0.01em; }
 h2 { font-size: 1.35rem; line-height: 1.25; font-weight: 680; margin: 40px 0 12px; }
