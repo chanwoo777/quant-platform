@@ -1,0 +1,138 @@
+{
+ "dates": [
+  "2026-09-17",
+  "2026-09-24",
+  "2026-10-01",
+  "2026-10-08",
+  "2026-10-15",
+  "2026-10-22",
+  "2026-10-29",
+  "2026-11-05",
+  "2026-11-12",
+  "2026-11-19",
+  "2026-11-26"
+ ],
+ "groups": {
+  "All": {
+   "stocks": 14207,
+   "forecasts": 114852,
+   "held_90": 0.9065,
+   "worst_date": 0.812,
+   "actual_over_forecast": 0.955,
+   "qlike": 0.3677,
+   "qlike_21_days": 0.6786,
+   "qlike_middle": 0.0599,
+   "qlike_21_days_middle": 0.0939
+  },
+  "Funds": {
+   "stocks": 2337,
+   "forecasts": 18507,
+   "held_90": 0.8533,
+   "worst_date": 0.5742,
+   "actual_over_forecast": 1.149,
+   "qlike": 0.3215,
+   "qlike_21_days": 0.542,
+   "qlike_middle": 0.056,
+   "qlike_21_days_middle": 0.1256
+  },
+  "Japan": {
+   "stocks": 728,
+   "forecasts": 5812,
+   "held_90": 0.9394,
+   "worst_date": 0.8506,
+   "actual_over_forecast": 1.018,
+   "qlike": 0.1996,
+   "qlike_21_days": 0.4932,
+   "qlike_middle": 0.1008,
+   "qlike_21_days_middle": 0.2409
+  },
+  "Korea": {
+   "stocks": 240,
+   "forecasts": 1435,
+   "held_90": 0.9805,
+   "worst_date": 0.9582,
+   "actual_over_forecast": 0.855,
+   "qlike": 0.0764,
+   "qlike_21_days": 0.1889,
+   "qlike_middle": 0.0342,
+   "qlike_21_days_middle": 0.0905
+  },
+  "Other markets": {
+   "stocks": 4698,
+   "forecasts": 35642,
+   "held_90": 0.9396,
+   "worst_date": 0.8919,
+   "actual_over_forecast": 0.842,
+   "qlike": 0.134,
+   "qlike_21_days": 0.2158,
+   "qlike_middle": 0.0498,
+   "qlike_21_days_middle": 0.0583
+  },
+  "US large": {
+   "stocks": 820,
+   "forecasts": 7345,
+   "held_90": 0.9191,
+   "worst_date": 0.8178,
+   "actual_over_forecast": 0.94,
+   "qlike": 0.1842,
+   "qlike_21_days": 0.3247,
+   "qlike_middle": 0.0448,
+   "qlike_21_days_middle": 0.0857
+  },
+  "US middle": {
+   "stocks": 987,
+   "forecasts": 8779,
+   "held_90": 0.9261,
+   "worst_date": 0.8712,
+   "actual_over_forecast": 0.91,
+   "qlike": 0.1741,
+   "qlike_21_days": 0.2929,
+   "qlike_middle": 0.053,
+   "qlike_21_days_middle": 0.0777
+  },
+  "US penny": {
+   "stocks": 2013,
+   "forecasts": 14680,
+   "held_90": 0.8725,
+   "worst_date": 0.7786,
+   "actual_over_forecast": 1.126,
+   "qlike": 0.6384,
+   "qlike_21_days": 1.1167,
+   "qlike_middle": 0.0957,
+   "qlike_21_days_middle": 0.1749
+  },
+  "US preferred shares": {
+   "stocks": 278,
+   "forecasts": 2406,
+   "held_90": 0.9422,
+   "worst_date": 0.855,
+   "actual_over_forecast": 1.233,
+   "qlike": 0.317,
+   "qlike_21_days": 0.3789,
+   "qlike_middle": 0.0608,
+   "qlike_21_days_middle": 0.0664
+  },
+  "US small": {
+   "stocks": 434,
+   "forecasts": 3822,
+   "held_90": 0.9003,
+   "worst_date": 0.7991,
+   "actual_over_forecast": 0.955,
+   "qlike": 1.2984,
+   "qlike_21_days": 4.2041,
+   "qlike_middle": 0.0611,
+   "qlike_21_days_middle": 0.1037
+  },
+  "US, size not recorded": {
+   "stocks": 2107,
+   "forecasts": 16424,
+   "held_90": 0.887,
+   "worst_date": 0.794,
+   "actual_over_forecast": 1.006,
+   "qlike": 0.7464,
+   "qlike_21_days": 1.1414,
+   "qlike_middle": 0.0694,
+   "qlike_21_days_middle": 0.1043
+  }
+ }
+}

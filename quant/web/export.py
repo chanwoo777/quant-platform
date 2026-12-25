@@ -736,7 +736,22 @@ def export_together(out: Path, data_dir: Path) -> int:
     names = {study["chosen"]: "factors", "constant": "constant", "together": "together"}
     write(out / "together-test.json", {"dates": len(study["judge_dates"]), "methods": [{"id": v, "choose": study["choose"][k]["qlike"], "judge": study["judge"][k]["qlike"],
           "ratio": {kind: x[1] for kind, x in study["judge"][k]["kinds"].items()}} for k, v in names.items()]})
+    small = json.loads((ROOT / "research" / "small.json").read_text(encoding="utf-8"))
+    write(out / "range-check.json", {"from": small["dates"][0], "to": small["dates"][-1], "groups": {g: {"n": x["stocks"], "held": x["held_90"], "worst": x["worst_date"],
+          "less": round(1 - x["qlike"] / x["qlike_21_days"], 3)} for g, x in small["groups"].items()}})
     return write(out / "together.json", document(pd.read_parquet(data_dir / "universe" / "close.parquet")))
+
+
+def export_small(out: Path, data_dir: Path) -> int | None:
+    """Name, last close and forecast risk of the US stocks the screener leaves out, so their pages are not empty."""
+    path = data_dir / "signals" / "small.json"
+    if not path.exists():
+        log.info("no small-stock list yet; the next signal scan writes it")
+        return None
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    known = {r[0] for r in json.loads((out / "global.json").read_text(encoding="utf-8"))["rows"]}
+    doc["s"] = {s: x for s, x in doc["s"].items() if s not in known}
+    return write(out / "small.json", doc)
 
 
 def export_digest(out: Path) -> int | None:
@@ -845,6 +860,7 @@ def build(site_dir: Path | None = None, quantum: bool = True, track_log: bool = 
     step("model", lambda: export_model(out, data_dir))
     step("trial", lambda: export_trial(out, data_dir))
     step("together", lambda: export_together(out, data_dir))
+    step("small", lambda: export_small(out, data_dir))
     step("digest", lambda: export_digest(out))
     step("changelog", lambda: write(out / "changelog.json", changelog.build(ROOT, data_dir / "changelog.json")))
 

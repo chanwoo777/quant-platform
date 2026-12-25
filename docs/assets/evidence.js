@@ -38,6 +38,15 @@
       <p class="caption">Every column is corrected for its own recent bias, so the formula can differ a little from the stock pages.</p>`;
   }
 
+  /** The stock pages' ranges on every group of listings, one autumn (research/PROTOCOL.md, part 7). */
+  function ranges(W) {
+    const G = ["US large", "US middle", "US small", "US, size not recorded", "US penny", "US preferred shares", "Korea", "Japan", "Other markets", "Funds"].filter((g) => W.groups[g]).map((g) => [g, W.groups[g]]);
+    const upper = (t) => t.charAt(0).toUpperCase() + t.slice(1), state = (x) => (x.held > 0.95 ? "Too wide" : x.held < 0.85 ? "Too narrow" : "As promised");
+    return `${table([{ h: "Listings", f: ([g]) => `<b>${esc(upper(tr(RANGE_NAMES[g])))}</b>` }, { h: "How many", r: 1, f: ([, x]) => x.n.toLocaleString("en-US") }, { h: "90% ranges held", r: 1, f: ([, x]) => pct(x.held, 0, false) },
+        { h: "Verdict", f: ([, x]) => tr(state(x)) }, { h: "On the worst date", r: 1, f: ([, x]) => pct(x.worst, 0, false) }, { h: "Error below last month's average", r: 1, f: ([, x]) => pct(x.less, 0, false) }], G, { cards: true })}
+      <p class="caption">Forecasts from ${esc(W.from)} to ${esc(W.to)}, each judged 21 sessions later. 85% to 95% counts as keeping the promise; that rule was set before the check. It is one autumn, so all listings shared the same markets. Funds missed most from the date after which the S&P 500 fell 7% in a month: when everything falls together, many ranges break at once.</p>`;
+  }
+
   /** Part 4: how much holdings move together (research/PROTOCOL.md, part 5). */
   function together(G) {
     const names = { factors: "Factor model, ten factors", constant: "One average correlation", together: "All move together (the old way)" }, by = Object.fromEntries(G.methods.map((m) => [m.id, m]));
@@ -64,7 +73,7 @@
   }
 
   async function view(el) {
-    const [d, s, T, G] = await Promise.all([load("model.json").catch(() => null), load("signals.json").catch(() => null), load("trial.json").catch(() => null), load("together-test.json").catch(() => null)]);
+    const [d, s, T, G, W] = await Promise.all([load("model.json").catch(() => null), load("signals.json").catch(() => null), load("trial.json").catch(() => null), load("together-test.json").catch(() => null), load("range-check.json").catch(() => null)]);
     if (!d || !d.study || !d.study.volatility.rows.length) { el.innerHTML = '<h1>Case study</h1><div class="unavail">The case study appears after the next nightly update.</div>'; return; }
     const V = d.study.volatility, A = d.study.allocation, H = V.rows.filter((r) => r.horizon === 21 && r.period === "hold-out");
     const q = (m, p = "hold-out", h = 21) => (V.rows.find((r) => r.horizon === h && r.period === p && r.model === m) || {}).qlike;
@@ -130,7 +139,8 @@
         <li>All three are recorded from the day of the test on, where nobody can have fitted to them.</li>
         ${G ? "<li>The portfolio tracker measures how your holdings move together instead of assuming that they all do.</li>" : ""}
       </ul>
-      ${st ? `<p style="max-width:72ch"><span>${`The stock pages use a shorter version of log-HAR that needs only a year of prices. On 60 large stocks after 2018 its error was ${pct(1 - st.qlike21 / st.avg21, 0, false)} below last month's plain average, without the correction for past bias used in the table above, and its 90% ranges held ${pct(st.coverage, 0, false)} of outcomes.`}</span> <span>Small companies are an extrapolation: they were not in the test.</span></p>` : ""}
+      ${st ? `<p style="max-width:72ch"><span>${`The stock pages use a shorter version of log-HAR that needs only a year of prices. On 60 large stocks after 2018 its error was ${pct(1 - st.qlike21 / st.avg21, 0, false)} below last month's plain average, without the correction for past bias used in the table above, and its 90% ranges held ${pct(st.coverage, 0, false)} of outcomes.`}</span> <span>Here is one check of it on everything else the site covers.</span></p>
+      ${W ? ranges(W) : ""}` : ""}
 
       <h2>What this can't tell you</h2>
       <ul class="reasons">

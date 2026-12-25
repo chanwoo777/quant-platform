@@ -636,6 +636,25 @@ function earningsNote(er) {
   return `<p class="soft" style="margin:8px 0 0">${e.days <= 31 ? `<span class="badge warn">${esc(tr("Earnings"))}</span> ` : ""}<span>${`Next earnings report: ${e.day}${e.est ? " (estimated)" : ""}.`}</span>
     ${e.days <= 31 ? "<span>Prices often move more than usual that day, and the forecast does not know the date.</span>" : ""}</p>`;
 }
+/** The group a listing belongs to in the range check (research/small_study.py, `groups`). */
+function rangeGroup(r) {
+  if (r.a === "e") return "Funds";
+  if (r.a !== "s") return null;
+  if (r.m && r.m !== "US") return r.m === "Korea" || r.m === "Japan" ? r.m : "Other markets";
+  if (String(r.s).includes("-P")) return "US preferred shares";
+  if (r.px < 5) return "US penny";
+  return !(r.cap > 0) ? "US, size not recorded" : r.cap > 10 ? "US large" : r.cap >= 2 ? "US middle" : "US small";
+}
+const RANGE_NAMES = { Funds: "funds", Korea: "Korean stocks", Japan: "Japanese stocks", "Other markets": "stocks in other markets", "US large": "large US companies", "US middle": "mid-sized US companies",
+  "US small": "small US companies", "US penny": "US stocks under $5", "US preferred shares": "US preferred shares", "US, size not recorded": "other US listings" };
+/** Under the price range: how often it held for listings like this one, with a warning where it held too much or too little. */
+async function rangeCheck(el, r) {
+  const g = r && rangeGroup(r), C = g && await load("range-check.json").catch(() => null), x = C && C.groups[g];
+  if (!x || !el.isConnected) return;
+  const held = pct(x.held, 0, false), who = tr(RANGE_NAMES[g]);
+  el.innerHTML = `<span>${`90% ranges held ${held} of prices in an autumn 2026 check of ${x.n.toLocaleString("en-US")} listings`}</span> (${esc(who)}).
+    ${x.held > 0.95 ? `<span class="badge warn">${esc(tr("Too wide"))}</span> <span>The real range is probably narrower here.</span>` : x.held < 0.85 ? `<span class="badge warn">${esc(tr("Too narrow"))}</span> <span>Prices leave this range more often than it says.</span>` : ""}`;
+}
 /** Forecast risk for one stock: the band, the month's range, and a position-size calculator that uses it. */
 function riskPanel(sym, px, v, cur, er) {
   if (!ok(v)) return "";
@@ -645,16 +664,17 @@ function riskPanel(sym, px, v, cur, er) {
       <div><h2 style="margin-top:0" data-nofresh>Forecast risk ${mq("forecast-risk")}</h2>
         <p style="font-size:1.05rem;margin:0 0 8px">${riskChip(v)}</p>
         <p class="soft" style="margin:0">${ok(px) ? `<span>In about 9 months out of 10, a price at ${d(px)} should be between</span> <b class="num">${d(lo)}</b> <span>and</span> <b class="num">${d(hi)}</b> <span>${esc(cur || "")} a month from now.</span>` : ""}
-          <span>The model says how far the price may move, not which way.</span></p>${earningsNote(er)}</div>
+          <span>The model says how far the price may move, not which way.</span></p><p class="caption" id="rk-check" style="margin:8px 0 0"></p>${earningsNote(er)}</div>
       <div><h2 style="margin-top:0" data-nofresh>Size a position by its risk</h2>
         <div class="controls" style="margin:0 0 8px"><div class="control"><label for="rk-acc">Portfolio value</label><input id="rk-acc" type="number" min="0" step="100" value="10000" style="width:130px"></div>
           <div class="control"><label for="rk-loss">Largest loss to accept (%)</label><input id="rk-loss" type="number" min="0.1" max="100" step="0.5" value="1"></div></div>
         <p class="soft" style="margin:0" id="rk-out" aria-live="polite" data-down="${down}"></p></div>
     </div></div>`;
 }
-function bindRiskPanel(view) {
+function bindRiskPanel(view, row) {
   const out = $("#rk-out", view);
   if (!out) return;
+  rangeCheck($("#rk-check", view), row);
   const calc = () => {
     const acc = Number($("#rk-acc", view).value), loss = Number($("#rk-loss", view).value) / 100, down = Number(out.dataset.down);
     if (!(acc > 0) || !(loss > 0)) { out.textContent = tr("Enter a portfolio value and a loss above zero."); return; }
@@ -1641,7 +1661,7 @@ async function viewStockDeep(view, ticker) {
       ], d.news, { tall: true, empty: "No on-topic headlines for this ticker yet." })}</div>
     </div>`;
   bindAssetHeader(view, ticker, "stock");
-  rowFor(ticker).then((r) => { const box = $("#s-risk", view); if (r && $("#s-fv", view)) $("#s-fv", view).innerHTML = riskChip(r.fv); if (r && $("#s-plain", view)) $("#s-plain", view).innerHTML = plainRead(r); if (box && r) { box.innerHTML = riskPanel(ticker, snap.close, r.fv, r.cur, r.er); bindRiskPanel(view); } }).catch(() => {});
+  rowFor(ticker).then((r) => { const box = $("#s-risk", view); if (r && $("#s-fv", view)) $("#s-fv", view).innerHTML = riskChip(r.fv); if (r && $("#s-plain", view)) $("#s-plain", view).innerHTML = plainRead(r); if (box && r) { box.innerHTML = riskPanel(ticker, snap.close, r.fv, r.cur, r.er); bindRiskPanel(view, Object.assign({ s: ticker }, r)); } }).catch(() => {});
   const draw = () => { toUrl(); if (h && !h.error && $("#s-chart")) drawStockChart(d); };
   bindChips(view, "span", S.span, false, draw);
   bindChips(view, "layers", S.layers, true, draw);
@@ -1740,7 +1760,7 @@ async function viewStockUniverse(view, sym, row) {
       <p class="caption">${await isDeep(sym) ? "" : "News markers and explained unusual moves are kept for the deep-tier names; add this one to the deep tier from the local dashboard to get them."}</p></div>
     </div>`;
   bindAssetHeader(view, sym, "stock");
-  bindRiskPanel(view);
+  bindRiskPanel(view, Object.assign({ s: sym }, row));
   if (row.why === undefined) screenerExtra().then(() => { const n = $("#why-note", view); if (n) n.innerHTML = whyNote(row); });
   let px = null;  // the browser-loaded daily bars, once they arrive
   const draw = () => { toUrl(); if (px && !px.error && $("#u-chart")) indicatorChart($("#u-chart"), ohlcv(px), [...U.span][0], { candles: true, height: 460, rangebreaks: row.a !== "c" }); };
@@ -1757,8 +1777,22 @@ async function viewStockUniverse(view, sym, row) {
   else draw();
 }
 
+/** A US listing the screener leaves out: what the nightly scan knows about it (name, last close, forecast risk) and where its chart is. */
+function viewSmall(view, sym, [name, px, fv, otc], asOf) {
+  const tv = tradingViewUrl(sym), row = { s: sym, a: "s", m: "US", px, cap: null, fv };
+  view.innerHTML = `<div class="asset-head"><h1>${esc(sym)}</h1></div>
+    <p class="soft" style="margin-top:0">${raw(name)}${otc ? ` · <span class="badge warn" title="${esc(tr("Traded over the counter: fewer rules on what the company must publish, and often few trades"))}">OTC</span>` : ""}</p>
+    <div class="grid g3">${kpi("Last close", `${num(px, px < 1 ? 4 : 2)} USD`, asOf)}${kpi("Forecast risk", riskChip(fv), "a year")}</div>
+    <p class="controls"><a class="btn" href="#/live/${encodeURIComponent(sym)}">Live chart and signals</a>${tv ? `<a class="btn" href="${esc(tv)}" target="_blank" rel="noopener noreferrer"><span>Open on TradingView</span>&nbsp;${icon("out")}</a>` : ""}</p>
+    ${riskPanel(sym, px, fv, "USD", null)}
+    <p class="note">The screener leaves this listing out, so there are no scores, fundamentals or news for it here. Most such companies are worth under about $1 billion; some are US listings of foreign companies the screener covers on their home market. Small stocks can be hard to sell at the price shown.</p>${riskNote()}`;
+  bindRiskPanel(view, row);
+}
+
 /** A ticker outside the universe: suggestions, plus a live lookup when a Finnhub key is set. */
 async function viewUnknown(view, sym, route) {
+  const small = route === "stock" && await load("small.json").catch(() => null), it = small && small.s[sym];
+  if (it) { viewSmall(view, sym, it, small.as_of); return; }
   const sugg = matchSymbols(await load("symbols.json"), sym.split(/[.\-]/)[0]).slice(0, 8);
   view.innerHTML = `
     <div class="asset-head"><h1>${esc(sym)}</h1></div>

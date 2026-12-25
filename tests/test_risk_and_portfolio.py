@@ -213,3 +213,14 @@ def test_the_studys_rule_drops_a_newer_model_that_fails_a_later_period():
     assert choose_forecast(scores(**old, **{"HAR+chronos3": (0.29, 0.29, 0.29)})) == ("HAR+chronos3", "HAR+chronos3")
     assert choose_forecast(scores(**old, **{"HAR+chronos3": (0.29, 0.29, 0.31)})) == ("HAR+chronos3", "log-HAR")
     assert choose_forecast(scores(**old, chronos3=(0.31, 0.20, 0.20))) == ("log-HAR", "log-HAR")
+
+
+def test_small_stocks_are_listed_with_their_last_price_and_risk():
+    from quant.universe.signals import small_listings
+
+    days = pd.bdate_range("2026-12-01", periods=8)
+    close = pd.DataFrame({"AAA": np.arange(8) + 1.0, "GONE": [5.0] * 2 + [np.nan] * 6, "PINK": [0.01234567] * 7 + [np.nan], "7203.T": 9.0, "NOVOL": 3.0}, index=days)
+    names = pd.DataFrame({"symbol": ["AAA", "GONE", "PINK", "7203.T", "NOVOL"], "name": ["A Co", "Gone", None, "Toyota", "No"], "venue": ["Nasdaq", "NYSE", "OTC", "JPX", "NYSE"],
+                          "market": ["US", "US", "US", "Japan", "US"]})
+    doc = small_listings(names, close, {"as_of": "2026-12-10", "vol": {"AAA": 0.4, "GONE": 0.5, "PINK": 1.2, "7203.T": 0.2}})
+    assert doc == {"as_of": "2026-12-10", "s": {"AAA": ["A Co", 8.0, 0.4, 0], "PINK": ["", 0.0123457, 1.2, 1]}}

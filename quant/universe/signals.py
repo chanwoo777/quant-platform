@@ -462,6 +462,15 @@ def scan(names: pd.DataFrame, store: dict[str, pd.DataFrame] | None = None, engi
             "methods": methods, "newest": newest}
 
 
+def small_listings(names: pd.DataFrame, close: pd.DataFrame, risk: dict) -> dict:
+    """US stocks with a risk forecast, for the pages of those the screener leaves out: {symbol: [name, last close, forecast, 1 if OTC]}.
+    A stock that has not traded in the last five sessions is left out."""
+    info = names[(names["market"] == "US") & names["symbol"].isin(risk["vol"]) & names["symbol"].isin(close.columns)].set_index("symbol")
+    last = close[info.index].tail(5).ffill().iloc[-1]
+    return {"as_of": risk["as_of"], "s": {s: [m["name"] if isinstance(m["name"], str) else "", float(f"{last[s]:.6g}"), risk["vol"][s], int(m["venue"] in ("OTC", "no exchange"))]
+                                         for s, m in info.iterrows() if last[s] > 0}}
+
+
 def run(refresh: bool = True) -> dict:
     names = symbol_list()
     log.info("signal scan: %d stocks (%d US, %d OTC or no exchange)", len(names), (names["market"] == "US").sum(),
@@ -481,6 +490,7 @@ def run(refresh: bool = True) -> dict:
         for m in doc["methods"].values():
             for x in m["buys"] + m["sells"]:
                 x["fv"] = r["vol"].get(x["s"])
+        (store_dir() / "small.json").write_text(json.dumps(small_listings(names, load("close"), r), ensure_ascii=False), encoding="utf-8")
         log.info("forecast risk: %d stocks and funds", len(r["vol"]))
     except Exception:
         log.exception("the risk forecast failed; the site keeps the last one")

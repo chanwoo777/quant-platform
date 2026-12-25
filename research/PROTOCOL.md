@@ -260,3 +260,27 @@ holds about 330 sessions of roughly 14,000 stocks, enough to check the formula o
 - **Limits known before running:** one stretch of a few months, so all stocks share the same market weather; companies delisted since are missing.
 - **Added before running (the screener records no size below about $1 billion):** US stocks missing from the screener form their own group, "US, size not recorded"
   (mostly small companies), and US preferred shares (tickers with `-P`) form another. Size is today's, so a stock that fell a lot counts as smaller than it was.
+
+## Results, part 7 (26 December 2026)
+14,207 listings, 114,852 forecasts made on 11 dates from 17 September to 26 November 2026 (`research/small.json`).
+
+| Group | Listings | 90% range held | On its worst date | Actual / forecast variance | Error below the 21-day average |
+|---|---|---|---|---|---|
+| US large | 820 | 91.9% | 81.8% | 0.94 | 43% |
+| US middle | 987 | 92.6% | 87.1% | 0.91 | 41% |
+| US small | 434 | 90.0% | 79.9% | 0.96 | 69% |
+| US, size not recorded | 2,107 | 88.7% | 79.4% | 1.01 | 35% |
+| US penny | 2,013 | 87.3% | 77.9% | 1.13 | 43% |
+| US preferred shares | 278 | 94.2% | 85.5% | 1.23 | 16% |
+| Korea | 240 | **98.1%** | 95.8% | 0.86 | 60% |
+| Japan | 728 | 93.9% | 85.1% | 1.02 | 60% |
+| Other markets | 4,698 | 94.0% | 89.2% | 0.84 | 38% |
+| Funds | 2,337 | 85.3% | 57.4% | 1.15 | 41% |
+
+- By the rule set beforehand every group counts as tested except Korea, whose ranges are too wide. Korean stock pages say so. The formula is not refitted.
+- The model had the lower error in all ten groups, for the middle forecast as well as on average.
+- Funds only just passed, and on their worst date (the S&P 500 fell about 7% over the next month) only 57% stayed inside. When everything falls
+  together many ranges break at once, so "9 times in 10" is a long-run average, not a promise for a bad month.
+- Correction to a label: "size not recorded" is not only small companies. It also holds US listings of large foreign companies (Novartis, HSBC, Toyota), which
+  the screener covers on their home markets, and closed-end funds. The site calls the group "other US listings".
+- One autumn is one stretch of weather. Repeating this check each year would show whether it lasts.
