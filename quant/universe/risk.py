@@ -4,7 +4,7 @@ The model is a log-HAR regression on daily high-low-open-close ranges (Corsi 200
 extra input). It was chosen by the test in research/PROTOCOL.md; research/short_history.py checks the version used
 here, whose long-run anchor is the last 252 sessions because the nightly price store keeps about 320. After 2018, on
 60 stocks it had never been fitted to, it beat the trailing averages people normally use, and its 90% ranges held
-91% of outcomes. It says how far a price may move, never which way.
+92% of outcomes a month later. It says how far a price may move, never which way.
 
 The coefficients are fixed in risk_har.json (fitted on 89 funds and stocks since 2005) and refitted by hand.
 """

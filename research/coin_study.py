@@ -54,7 +54,7 @@ def score(d: pd.DataFrame) -> dict:
     grid = have.index[have.any(axis=1)]
     y = y.where(have).loc[grid]
     L = {k: qlike(x.where(have).loc[grid], y) for k, x in F.items()}
-    z = (move / np.sqrt(F["formula"] * H)).where(have).loc[grid].stack()
+    z = (move / np.sqrt(F["formula"] * H)).where(have).loc[grid].stack().dropna()  # this pandas keeps missing cells
     out = {"coins": keep, "forecasts": int(have.sum().sum()), "from": f"{grid[0]:%Y-%m-%d}", "to": f"{grid[-1]:%Y-%m-%d}"}
     out["qlike"] = {k: round(float(x.mean(axis=1).mean()), 4) for k, x in L.items()}
     out["t"] = {k: round(float(dm(L["formula"], L[k], 5)), 2) for k in ("21 days", "63 days")}

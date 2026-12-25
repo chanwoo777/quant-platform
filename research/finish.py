@@ -71,7 +71,7 @@ def main():
     doc = {"decided": sys.argv[4], "volatility": {
         "chosen": pick, "dev_best": best, "rows": [{k: None if isinstance(v, float) and np.isnan(v) else round(v, 5) if isinstance(v, float) else v for k, v in r.items()} for r in s.to_dict("records")],
         # research/short_history.py: the version every stock page uses, on 60 stocks after 2018
-        "site": old.get("volatility", {}).get("site", {"qlike21": 0.2893, "avg21": 0.3724, "coverage": 0.914})},
+        "site": old.get("volatility", {}).get("site", {"qlike21": 0.2893, "avg21": 0.3724, "coverage": 0.922})},
         "allocation": {"chosen": chosen, "development": list(alloc_study.DEV), "holdout": [a, f"{res.index[-1]:%Y-%m-%d}"], "tried": len(R), "rows": R, "gap": gap, "why": why}}
     OUT.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(chosen, gap)

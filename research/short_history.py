@@ -79,8 +79,8 @@ def main():
                   f"HAR better on {(L['short-history HAR'].mean() < x.mean()).mean():.0%} of stocks")
         move = np.log(d["Close"]).shift(-h) - np.log(d["Close"])
         for who, cols in (("stocks", stocks), ("funds", [c for c in v.columns if c in ETFS])):
-            z = (move / np.sqrt(f * h)).loc[grid, cols].stack()
-            tr = (move / np.sqrt(v.rolling(252).mean() * h)).loc[grid, cols].stack()
+            z = (move / np.sqrt(f * h)).loc[grid, cols].stack().dropna()
+            tr = (move / np.sqrt(v.rolling(252).mean() * h)).loc[grid, cols].stack().dropna()
             print(f"  {who}: ends inside 1 sd {100 * (z.abs() < 1).mean():.1f}% (normal 68.3), 1.645 sd {100 * (z.abs() < 1.645).mean():.1f}% (90), 2 sd "
                   f"{100 * (z.abs() < 2).mean():.1f}% (95.4); with last year's volatility {100 * (tr.abs() < 1).mean():.1f} / {100 * (tr.abs() < 1.645).mean():.1f}")
 

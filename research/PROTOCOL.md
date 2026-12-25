@@ -224,3 +224,22 @@ Coins have no risk forecast on the site, so the tracker leaves them out. The for
   total forecast variance between 0.8 and 1.25 for the middle coin; and its 90% ranges hold between 85% and 95% of the outcomes 21 days later.
 - One run, nothing to choose. If it fails, coins stay without a forecast. Today's largest coins are survivors, which flatters returns
   more than it flatters risk, but it is still a bias.
+
+## Results, part 6 (26 December 2026): failed, so coins stay without a forecast
+40 coins, 18,056 forecasts, 2019 to November 2026.
+
+| Rule | Result | Met? |
+|---|---|---|
+| Lower QLIKE than both averages | 2.34 against 164.6 (21 days) and 33.2 (63 days) | yes |
+| Diebold-Mariano t against the 21-day average below -2 | -1.87 | **no** |
+| Actual over forecast variance, 0.8 to 1.25 | 0.90 | yes |
+| 90% ranges hold 85% to 95% | 88.8% | yes |
+
+The errors are huge because Yahoo rounds the prices of coins worth a fraction of a cent: SHIB, PEPE and a few others show hundreds of
+days with no movement at all, and any method that averages them fails badly. Leaving those coins out now would be choosing the
+sample after seeing the result, so the verdict stands. A new test on coins with whole prices would need its own rules first.
+
+Disclosure: the first run counted missing outcomes as misses and gave 69% for the last rule. The count was corrected (this version of
+pandas keeps missing cells when stacking) and the run repeated; the other three figures, and the verdict, did not change. The
+same fix in `short_history.py` led to a correction: the stock pages' one-month range held 92% of outcomes, not 91%, which was the
+one-week figure.
