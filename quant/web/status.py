@@ -301,6 +301,10 @@ def collect(data_dir: Path, deep_tickers: list[str], today: dt.date | None = Non
         doc = json.loads((data_dir / "cache" / "model" / "model.json").read_text(encoding="utf-8"))
         return {"rows": len(doc["funds"]), "as_of": doc["as_of"], "last_success": doc["generated_at"], "file": "data/cache/model/model.json"}
 
+    def trial():
+        last = json.loads((data_dir / "cache" / "model" / "trial.json").read_text(encoding="utf-8"))["rows"][-1]
+        return {"rows": len(last["f"]), "as_of": last["d"], "last_success": last["made_at"], "file": "data/cache/model/trial.json"}
+
     # each only once it has run for the first time
     if (data_dir / "signals" / "signals.json").exists():
         b.add("signals", "Chart signal scan", "Calculated from Yahoo Finance data", 1, signal_scan, feeds="signals")
@@ -308,5 +312,7 @@ def collect(data_dir: Path, deep_tickers: list[str], today: dt.date | None = Non
         b.add("risk", "Risk forecasts, stocks and funds", "Calculated from Yahoo Finance data", 1, risk_forecasts, feeds="global")
     if (data_dir / "cache" / "model" / "model.json").exists():
         b.add("model", "Portfolio lab", "Calculated from Yahoo Finance data", 1, model, feeds="model")
+    if (data_dir / "cache" / "model" / "trial.json").exists():
+        b.add("trial", "Newer model's live trial", "Calculated from Yahoo Finance data", 1, trial, feeds="trial")
     b.flags = {s: sorted(c) for s, c in flags.items()}
     return b

@@ -1622,7 +1622,7 @@ async function viewStockDeep(view, ticker) {
       placed on the session they first affected. Star = unusual move; hover for the explanation. <span id="s-src"></span></p>
     <div id="s-risk"></div>
     <details><summary>Indicator readings ${mq("indicators")}</summary><ul class="reasons">${(snap.readings || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul></details>
-    <div class="grid g2">
+    <div>
       <div><h2>Unusual moves ${mq("explained-moves")}${fresh("deep-prices", "news")}</h2>${table([
         { h: "When", f: (m) => esc(m.d) },
         { h: "Move", r: 1, f: (m) => signed(m.ret, 1) },
@@ -2079,7 +2079,7 @@ const ROUTES = { global: viewGlobal, markets: viewMarkets, stock: viewStock, fin
   pairs: async (view, arg) => { await need("pairs"); return window.PAIRS.view(view, arg); },
   portfolio: async (view, arg) => { await need("portfolio"); return window.PORTFOLIO.view(view, arg); },
   credit: async (view, arg) => { await need("credit"); return window.CREDIT.view(view, arg); } };
-const MOVED = { bot: "#/global", privacy: "privacy.html" };  // retired routes: old links land somewhere useful
+const MOVED = { bot: "#/global", screener: "#/global", lab: "#/model", privacy: "privacy.html" };  // retired routes: old links land somewhere useful
 // Each page's title and description (quant/web/export.py writes the same ones into the static entry pages
 // /global/, /markets/, ... that search engines index). {sym} is the ticker or tickers in the address.
 const ROUTE_META = {

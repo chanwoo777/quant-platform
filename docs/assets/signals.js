@@ -155,7 +155,7 @@
     const method = signalMethodId(), m = (doc.methods || {})[method] || { buys: [], sells: [], n_buys: 0, n_sells: 0, holding: 0 };
     const buys = m.buys.filter(keep).slice(0, compact ? 5 : BEST), sells = m.sells.filter(keep).slice(0, compact ? 5 : BEST);
     const dp = (v) => (!ok(v) ? 2 : v >= 1000 ? 0 : v >= 1 ? 2 : 4), px = (v) => num(v, dp(v));
-    const when = (x) => `${esc(x.date)}${x.bars_ago ? ` <span class="muted">${esc(tr(`${x.bars_ago} session(s) ago`))}</span>` : ""}`;
+    const when = (x) => `${esc(x.date)}${x.bars_ago ? ` <span class="muted">${esc(tr(x.bars_ago === 1 ? "1 session ago" : `${x.bars_ago} sessions ago`))}</span>` : ""}`;
     const head = [{ h: "#", r: 1, f: (x) => String(x.rank) },
       { h: "Stock", f: (x) => `${stockLink(rows, x.s)} ${flags(x, rows)}` }, { h: "Name", cls: "clip", f: (x) => raw(x.n || "") }];
     const riskCol = { h: "Forecast risk", f: (x) => riskChip(x.fv) };
