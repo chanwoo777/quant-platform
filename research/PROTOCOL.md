@@ -243,3 +243,18 @@ Disclosure: the first run counted missing outcomes as misses and gave 69% for th
 pandas keeps missing cells when stacking) and the run repeated; the other three figures, and the verdict, did not change. The
 same fix in `short_history.py` led to a correction: the stock pages' one-month range held 92% of outcomes, not 91%, which was the
 one-week figure.
+
+---
+
+# Part 7: do the ranges hold for small companies? (written 26 December 2026, before running it)
+Every stock page shows a 90% range for the next month, but Part 1 tested only 60 large companies and 29 funds. The nightly price store now
+holds about 330 sessions of roughly 14,000 stocks, enough to check the formula once on all of them.
+
+- **On trial:** `quant/universe/risk.py` as it is, with its own filters. Forecasts from every fifth session that has a year before it and 21 sessions after it.
+- **Groups:** US large (over $10 billion), US middle ($2 to $10 billion), US small (under $2 billion), US penny (last price under $5 on the forecast date, whatever
+  the size, taken out of the other groups), Korea, Japan, other markets, funds.
+- **Reported for each group:** the share of prices inside the 90% range 21 sessions later, the middle stock's actual over forecast variance, and QLIKE against
+  the last 21 days' average.
+- **What the site then does, fixed now:** a group whose range held 85% to 95% is called tested. A group outside that gets its real figure and a warning beside
+  the range on its stock pages. The formula itself is not refitted to this period.
+- **Limits known before running:** one stretch of a few months, so all stocks share the same market weather; companies delisted since are missing.
