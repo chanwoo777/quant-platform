@@ -195,3 +195,17 @@ factor model instead. This tests whether a small one is right often enough to re
   estimate to the real swing is between 0.85 and 1.15. Otherwise the ceiling stays. The ceiling stays on the page either way.
 - **Known limits:** two years holds few crashes, and in a crash holdings move together more than any average says. Today's list of
   companies leaves out those that were delisted.
+
+## Part 5, the results (26 December 2026)
+Lower is better. The ratio is the method's estimate over the real swing, the middle one of 500 portfolios at each date.
+
+| Method | Choosing score | Judging score | US stocks | Korean stocks | One US sector | Mixed |
+|---|---|---|---|---|---|---|
+| 10 factors, 5-day returns (picked) | 0.0640 | **0.0668** | 0.97 | 0.90 | 0.86 | 1.00 |
+| One average correlation | 0.0634 | 0.1194 | 1.04 | 0.79 | 0.81 | 0.99 |
+| All move together (the ceiling) | 0.4528 | 0.4025 | 1.89 | 1.44 | 1.48 | 1.73 |
+
+- **Passed:** the lowest score overall and on each of the six judging dates, and every ratio inside 0.85 to 1.15. The tracker now uses it.
+- **Worth knowing:** on the choosing dates one average correlation did as well. The factors won later, mostly on Korean and one-sector portfolios.
+- **It leans low where holdings are alike:** 14% under for one US sector, 10% under for Korean stocks. The page says so and keeps the ceiling.
+- **The old ceiling was 44% to 89% too high** for ordinary portfolios of 4 to 12 holdings.
