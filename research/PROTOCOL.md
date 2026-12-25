@@ -52,3 +52,32 @@ Equal weight with the same trend rule is added as a method, so the trend rule's 
 The asset count is 29 funds and 60 stocks (the 25 above was a miscount). Treasury bills are left out of Part 1 because their
 price moves are tick noise. Chronos-3 runs with its cross-series sharing off: by default the series in one batch inform
 each other, and batches here mix dates, so later prices would leak into earlier forecasts.
+
+---
+
+# Results
+
+## Part 1 (scored 26 December 2026, 01:44 KST)
+Average QLIKE, lower is better, 89 assets, every fifth session. t is the Diebold-Mariano statistic against log-HAR.
+
+| 21 sessions ahead | 2010-2017 | 2018-2026 | t | 16 Jan 2025 on | t |
+|---|---|---|---|---|---|
+| log-HAR | **0.2776** | 0.3701 | | 0.2083 | |
+| log-HAR and Chronos-3 averaged | 0.2789 | 0.3469 | -1.1 | **0.2047** | -0.8 |
+| Chronos-3 mini | 0.2906 | **0.3429** | -0.7 | 0.2115 | 0.3 |
+| EWMA 0.94 | 0.3144 | 0.4016 | 2.8 | 0.2366 | 2.0 |
+| 21-day average | 0.3297 | 0.3892 | 0.6 | 0.2425 | 1.7 |
+| 63-day average | 0.3360 | 0.5283 | 1.9 | 0.2631 | 2.6 |
+
+**Decision by the rule: log-HAR.** It had the lowest development error, by 0.5% over its average with Chronos-3. That average then
+did better in both later periods (6% and 2%), but not by more than chance could explain at 21 sessions. At 5 sessions its lead
+in the clean stretch is clearer (t = -3.1). Changing the choice after seeing this would be fitting to the test years, so the
+average is a candidate for the next study, not a replacement now.
+
+## Part 2, the choice (written before the years from 2018 were run)
+Highest development Sharpe ratio among the 19 methods: **minimum variance on trailing risk, with the trend rule** (1.06), ahead
+of hierarchical risk parity on trailing risk with the trend rule (1.01) and equal risk on the forecast (0.90).
+
+A flaw found here: the first forecasts exist from 24 September 2008, so the eight forecast-based methods earn nothing for the
+first three months of the development period and miss part of that crisis. That flatters them in development. The chosen method does not use the
+forecast, and the later years are not affected.
