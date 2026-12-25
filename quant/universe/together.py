@@ -7,9 +7,12 @@ are in research/PROTOCOL.md, part 5. No price can be worked back from the number
 
 from __future__ import annotations
 
+import base64
+
 import numpy as np
 import pandas as pd
 
+FACTORS, HORIZON = 10, 5  # picked by the test
 WINDOW = 250  # sessions
 PER_MARKET = 150  # stocks that define the factors, from each market, so the largest list doesn't become the only factor
 
@@ -60,3 +63,11 @@ def correlation(load: np.ndarray) -> np.ndarray:
 def portfolio_vol(w: np.ndarray, vol: np.ndarray, corr: np.ndarray) -> float:
     x = w * vol
     return float(np.sqrt(max(0.0, x @ corr @ x)))
+
+
+def document(close: pd.DataFrame) -> dict:
+    """What the tracker loads: the symbols, and each one's FACTORS correlations as whole numbers from -127 to 127."""
+    r = returns(close).iloc[-WINDOW:]
+    load = loadings(r, FACTORS, HORIZON).sort_index()
+    packed = np.rint(load.to_numpy() * 127).clip(-127, 127).astype(np.int8)
+    return {"as_of": f"{r.index[-1]:%Y-%m-%d}", "k": FACTORS, "s": " ".join(load.index), "l": base64.b64encode(packed.tobytes()).decode("ascii")}

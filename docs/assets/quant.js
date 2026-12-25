@@ -1126,6 +1126,30 @@
       day, dayPct: prevTotal ? day / prevTotal : NaN, unpriced: rows.length - priced.length,
       hhi: sum(priced.map((r) => r.weight ** 2)), largest: priced.reduce((m, r) => (r.weight > (m ? m.weight : -1) ? r : m), null) };
   }
+  /** data/together.json (quant/universe/together.py) -> symbol => its correlations with the market-wide factors, or null. */
+  function factorLoadings(doc) {
+    const raw = atob(doc.l), at = new Map(doc.s.split(" ").map((s, i) => [s, i]));
+    return (sym) => { const i = at.get(sym); return i === undefined ? null : Array.from({ length: doc.k }, (_, j) => ((raw.charCodeAt(i * doc.k + j) << 24) >> 24) / 127); };
+  }
+  /** A portfolio's swing from each holding's weight, volatility and factor correlations. A holding without them counts as
+   * moving fully with the rest. share: its part of the variance; rest: its correlation with the other holdings together;
+   * even: weights (summing to the same total) at which every holding adds the same risk. */
+  function portfolioRisk(w, vol, load) {
+    const n = w.length, corr = (i, j) => (i === j ? 1 : load[i] && load[j] ? sum(load[i].map((x, k) => x * load[j][k])) : 1);
+    const C = w.map((_, i) => w.map((__, j) => corr(i, j))), x = w.map((v, i) => v * vol[i]), m = C.map((row) => sum(row.map((c, j) => c * x[j])));
+    const variance = Math.max(0, sum(x.map((v, i) => v * m[i]))), sd = Math.sqrt(variance);
+    const rest = x.map((v, i) => { const other = variance - 2 * v * m[i] + v * v; return other > 1e-12 ? (m[i] - v) / Math.sqrt(other) : NaN; });
+    const y = new Array(n).fill(1 / Math.sqrt(n));  // equal risk by coordinate descent (Griveau-Billion, Richard and Roncalli 2013)
+    for (let it = 0; it < 500; it++) {
+      let moved = 0;
+      for (let i = 0; i < n; i++) { const b = sum(C[i].map((c, j) => (j === i ? 0 : c * y[j]))), v = (-b + Math.sqrt(b * b + 4 / n)) / 2; moved = Math.max(moved, Math.abs(v - y[i])); y[i] = v; }
+      if (moved < 1e-10) break;
+    }
+    const e = y.map((v, i) => v / vol[i]), total = sum(w), each = sum(e);
+    let pair = null;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (load[i] && load[j] && (!pair || C[i][j] > pair.corr)) pair = { i, j, corr: C[i][j] };
+    return { vol: sd, ceiling: sum(x), share: x.map((v, i) => (variance ? (v * m[i]) / variance : NaN)), rest, even: e.map((v) => (total * v) / each), pair };
+  }
   /** Weights summed by a field (sector, class, market, currency), largest first. */
   function exposure(rows, field) {
     const m = new Map();
@@ -1420,7 +1444,7 @@
     MODELS, FACTOR_LABELS, factorRegression, rollingExposures,
     adf, EG_CRITICAL, egVerdict, halfLife, pairSse, hedgeRatio, findPairs, pairsBacktest, seriesStats, pairsGrid,
     CREDIT_GRADES, CREDIT_FACTORS, SMALL_REVENUE_KRW, creditRatios, factorGrade, creditScore, gradeLabel,
-    portfolioSummary, exposure, portfolioHistory,
+    portfolioSummary, factorLoadings, portfolioRisk, exposure, portfolioHistory,
     CANDLE_PATTERNS, SIGNAL_DEFAULTS, patternsAt, candleSignals, runPositions, SIGNAL_METHODS, signalMethod,
     supertrendSignals, utBot, chandelierExit, waveTrend, squeezeMomentum, rangeFilter };
   if (typeof module !== "undefined" && module.exports) module.exports = Q;

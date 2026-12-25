@@ -728,6 +728,17 @@ def export_trial(out: Path, data_dir: Path) -> int | None:
     return write(out / "trial.json", doc) if doc else None
 
 
+def export_together(out: Path, data_dir: Path) -> int:
+    """How much every asset moves with ten market-wide factors, for the Portfolio tracker's risk (quant/universe/together.py)."""
+    from quant.universe.together import document
+
+    study = json.loads((ROOT / "research" / "together.json").read_text(encoding="utf-8"))
+    names = {study["chosen"]: "factors", "constant": "constant", "together": "together"}
+    write(out / "together-test.json", {"dates": len(study["judge_dates"]), "methods": [{"id": v, "choose": study["choose"][k]["qlike"], "judge": study["judge"][k]["qlike"],
+          "ratio": {kind: x[1] for kind, x in study["judge"][k]["kinds"].items()}} for k, v in names.items()]})
+    return write(out / "together.json", document(pd.read_parquet(data_dir / "universe" / "close.parquet")))
+
+
 def export_digest(out: Path) -> int | None:
     """The research agent's latest digest from the claude/news-digest branch. Missing or failing its checks is
     normal before the agent's first run, so it's logged, not a failed step; the 3-hourly refresh retries."""
@@ -833,6 +844,7 @@ def build(site_dir: Path | None = None, quantum: bool = True, track_log: bool = 
     step("signals", lambda: export_signals(out, data_dir))
     step("model", lambda: export_model(out, data_dir))
     step("trial", lambda: export_trial(out, data_dir))
+    step("together", lambda: export_together(out, data_dir))
     step("digest", lambda: export_digest(out))
     step("changelog", lambda: write(out / "changelog.json", changelog.build(ROOT, data_dir / "changelog.json")))
 

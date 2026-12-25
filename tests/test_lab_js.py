@@ -192,3 +192,44 @@ def test_portfolio_summary_and_exposure(tmp_path):
     assert s["rows"][0]["weight"] == pytest.approx(2000 / sum(v))
     assert s["hhi"] == pytest.approx(sum((x / sum(v)) ** 2 for x in v)) and s["largest"]["sym"] == "XOM"
     assert js["sec"][0]["key"] == "Technology" and js["sec"][0]["weight"] == pytest.approx((v[0] + v[1]) / sum(v))
+
+
+def test_portfolio_risk_matches_the_python_model_and_solves_equal_risk(tmp_path):
+    from quant.universe import together
+
+    rng = np.random.default_rng(3)
+    load = rng.uniform(-0.4, 0.5, (5, 4))
+    w, vol = np.array([0.3, 0.25, 0.2, 0.15, 0.1]), np.array([0.2, 0.35, 0.15, 0.6, 0.08])
+    corr = together.correlation(load)
+    js = run_js(tmp_path, "return Q.portfolioRisk(data.w, data.vol, data.load);", {"w": w.tolist(), "vol": vol.tolist(), "load": load.tolist()})
+    assert js["vol"] == pytest.approx(together.portfolio_vol(w, vol, corr))
+    assert js["ceiling"] == pytest.approx(w @ vol) and js["vol"] < js["ceiling"]
+    assert sum(js["share"]) == pytest.approx(1)
+    even = np.array(js["even"])
+    part = even * vol * (corr @ (even * vol))
+    assert even.sum() == pytest.approx(1) and part == pytest.approx(np.full(5, part.mean()), rel=1e-6)
+    x = w * vol  # the first holding's correlation with the other four together
+    rest = (corr[0, 1:] @ x[1:]) / math.sqrt(x[1:] @ corr[1:, 1:] @ x[1:])
+    assert js["rest"][0] == pytest.approx(rest)
+
+
+def test_holdings_without_factor_numbers_count_as_moving_with_everything(tmp_path):
+    js = run_js(tmp_path, "return Q.portfolioRisk([0.5, 0.5], [0.2, 0.4], [null, [0.3]]);", {})
+    assert js["vol"] == pytest.approx(0.3) and js["vol"] == pytest.approx(js["ceiling"]) and js["pair"] is None
+
+
+def test_factor_numbers_survive_the_trip_to_the_browser(tmp_path):
+    import pandas as pd
+
+    from quant.universe import together
+
+    rng = np.random.default_rng(1)
+    days = pd.bdate_range("2025-01-01", periods=300)
+    common = rng.normal(0, 0.01, (300, 2))
+    close = pd.DataFrame({f"S{i:02d}": 50 * np.exp(np.cumsum(common @ rng.normal(0, 1, 2) + rng.normal(0, 0.004, 300))) for i in range(30)}, index=days)
+    doc = together.document(close)
+    want = together.loadings(together.returns(close).iloc[-together.WINDOW:], together.FACTORS, together.HORIZON)
+    got = run_js(tmp_path, "const f = Q.factorLoadings(data); return [f('S07'), f('NOPE')];", doc)
+    assert got[1] is None and got[0] == pytest.approx(want.loc["S07"].tolist(), abs=1 / 127)
+    z = together.standardise(together.returns(close).iloc[-together.WINDOW:], together.HORIZON)
+    assert want.loc["S03"] @ want.loc["S07"] == pytest.approx(z["S03"] @ z["S07"], abs=0.12)  # two real factors: the model finds them

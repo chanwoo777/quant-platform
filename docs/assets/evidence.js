@@ -38,6 +38,19 @@
       <p class="caption">Every column is corrected for its own recent bias, so the formula can differ a little from the stock pages.</p>`;
   }
 
+  /** Part 4: how much holdings move together (research/PROTOCOL.md, part 5). */
+  function together(G) {
+    const names = { factors: "Factor model, ten factors", constant: "One average correlation", together: "All move together (the old way)" }, by = Object.fromEntries(G.methods.map((m) => [m.id, m]));
+    const kinds = ["US stocks", "Korean stocks", "One US sector", "Mixed"], off = (m) => kinds.map((k) => m.ratio[k] - 1), old = off(by.together), now = off(by.factors);
+    return `<h2>Part 4: how much do holdings move together? ${mq("portfolio-risk")}</h2>
+      <p style="max-width:72ch"><span>${`A portfolio is calmer than its parts when they move differently. The tracker used to ignore that, and its risk figure was ${pct(Math.min(...old), 0, false)} to ${pct(Math.max(...old), 0, false)} too high.`}</span>
+        <span>${`We tested nine replacements on random portfolios of 4 to 12 holdings. The one picked on earlier dates also had the lowest error on ${G.dates} later ones, with its typical estimate at most ${pct(Math.max(...now.map(Math.abs)), 0, false)} from the truth.`}</span>
+        <span>This one passed, so the portfolio tracker uses it.</span></p>
+      ${table([{ h: "Method", f: (m) => `<b>${esc(tr(names[m.id]))}</b>` }, { h: "Error, later dates", r: 1, f: (m) => `<b>${num(m.judge, 3)}</b>` }, { h: "Error, choosing dates", r: 1, f: (m) => num(m.choose, 3) },
+        ...kinds.map((k) => ({ h: k, r: 1, f: (m) => (Math.abs(m.ratio[k] - 1) < 0.005 ? "0%" : pct(m.ratio[k] - 1, 0)) }))], G.methods, { cards: true })}
+      <p class="caption">Lower error is better. The last four columns show how far the typical estimate was above (+) or below (−) the real risk. On the choosing dates one average correlation did just as well, so the lead may shrink. Every method was given the real volatility of each holding, so only the way they move together was tested.</p>`;
+  }
+
   function allocPlot(el, A, height = 400) {
     const c = pal(), rows = A.rows, best = (m) => m === A.chosen;
     const group = (f, label, color, size) => { const R = rows.filter(f); return { type: "scatter", mode: "markers", name: label, x: R.map((r) => r.dev.sharpe), y: R.map((r) => r.hold.sharpe), text: R.map((r) => tr(r.method)),
@@ -51,7 +64,7 @@
   }
 
   async function view(el) {
-    const [d, s, T] = await Promise.all([load("model.json").catch(() => null), load("signals.json").catch(() => null), load("trial.json").catch(() => null)]);
+    const [d, s, T, G] = await Promise.all([load("model.json").catch(() => null), load("signals.json").catch(() => null), load("trial.json").catch(() => null), load("together-test.json").catch(() => null)]);
     if (!d || !d.study || !d.study.volatility.rows.length) { el.innerHTML = '<h1>Case study</h1><div class="unavail">The case study appears after the next nightly update.</div>'; return; }
     const V = d.study.volatility, A = d.study.allocation, H = V.rows.filter((r) => r.horizon === 21 && r.period === "hold-out");
     const q = (m, p = "hold-out", h = 21) => (V.rows.find((r) => r.horizon === h && r.period === p && r.model === m) || {}).qlike;
@@ -107,12 +120,15 @@
       <p style="max-width:72ch"><span>${`The site also runs ${M.length} popular chart methods every night. Over ${M.reduce((t, x) => t + x.r.trades, 0).toLocaleString("en-US")} finished trades after costs, the typical trade lost money in ${M.filter((x) => x.r.median < 0).length} of ${M.length}.`}</span>
         <span>${`${M.filter((x) => x.r.mean > x.r.index_mean).length} of ${M.length} had an average above the S&P 500's over the same days.`}</span> <a href="#/signals">All results and the forward record</a></p>` : ""}
 
+      ${G ? together(G) : ""}
+
       <h2>What the site does because of this</h2>
       <ul class="reasons">
         <li>Every stock page leads with a forecast of risk, not of direction. Risk could be forecast; the chart methods' calls on direction mostly lost money.</li>
         <li>The chart signals moved to their own page, with their results above the list.</li>
         <li>The portfolio lab shows the rule that won on old data next to 60/40 and equal weight, with its failure at the top of the page. It is not offered as the site's portfolio.</li>
         <li>All three are recorded from the day of the test on, where nobody can have fitted to them.</li>
+        ${G ? "<li>The portfolio tracker measures how your holdings move together instead of assuming that they all do.</li>" : ""}
       </ul>
       ${st ? `<p style="max-width:72ch"><span>${`The stock pages use a shorter version of log-HAR that needs only a year of prices. On 60 large stocks after 2018 its error was ${pct(1 - st.qlike21 / st.avg21, 0, false)} below last month's plain average, without the correction for past bias used in the table above, and its 90% ranges held ${pct(st.coverage, 0, false)} of outcomes.`}</span> <span>Small companies are an extrapolation: they were not in the test.</span></p>` : ""}
 
