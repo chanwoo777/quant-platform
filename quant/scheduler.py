@@ -169,6 +169,7 @@ def _daily_cycle(sizing: str, universe: bool, publish_site: bool) -> bool:
         universe_refresh()
     credit_refresh()
     signal_scan()
+    model_portfolio()
     catch_up_daily([*deep, *settings.indices])
     return site_publish() if publish_site else False
 
@@ -249,6 +250,16 @@ def signal_scan() -> None:
         log.info("signal scan: %d stocks scanned with %d methods", doc["counts"]["scanned"], len(doc["methods"]))
     except Exception:
         log.exception("signal scan failed")
+
+
+def model_portfolio() -> None:
+    """This month's weights and the history of the model portfolio; the last good one stays when prices are missing."""
+    try:
+        from quant.universe.model_portfolio import run
+
+        run()
+    except Exception:
+        log.exception("model portfolio failed; the site keeps the last one")
 
 
 def credit_refresh() -> None:

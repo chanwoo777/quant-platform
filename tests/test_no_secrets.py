@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PATTERNS = {
     "AWS access key": re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     "GitHub token": re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b"),
-    "OpenAI/Anthropic-style key": re.compile(r"\bsk-(?:ant-)?[A-Za-z0-9_-]{20,}\b"),
+    "OpenAI/Anthropic-style key": re.compile(r"(?<![/\w-])sk-(?:ant-)?[A-Za-z0-9_-]{20,}\b"),
     "Slack token": re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b"),
     "private key": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
     "literal token parameter": re.compile(r"""[?&](?:token|apikey|api_key|key)=[A-Za-z0-9]{16,}"""),

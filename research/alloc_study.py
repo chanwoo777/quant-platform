@@ -154,7 +154,10 @@ def sharpe_gap(a: pd.Series, b: pd.Series, cash: pd.Series, n: int = 4000, block
     c = cash.reindex(a.index).to_numpy()
     X = np.column_stack([a.to_numpy() - c, b.to_numpy() - c])
     T = len(X)
-    sh = lambda x: x.mean(0) / x.std(0) * 252 ** 0.5
+
+    def sh(x):
+        return x.mean(0) / x.std(0) * 252 ** 0.5
+
     gaps = np.empty(n)
     for k in range(n):
         idx = np.empty(T, dtype=int)
@@ -170,8 +173,8 @@ def sharpe_gap(a: pd.Series, b: pd.Series, cash: pd.Series, n: int = 4000, block
     return s[0] - s[1], np.quantile(gaps, 0.025), np.quantile(gaps, 0.975)
 
 
-def build(d: pd.DataFrame, forecast: pd.DataFrame | None):
-    """Every method's daily returns after costs, from the first month end with enough history."""
+def build(d: pd.DataFrame, forecast: pd.DataFrame | None, only: list[str] | None = None):
+    """Every method's daily returns after costs, from the first month end with enough history (`only`: just these methods)."""
     close = d["Close"][ASSETS + [CASH]].loc["2007-06-01":].ffill()
     ret = close.pct_change().fillna(0)
     month_ends = close.groupby(close.index.to_period("M")).tail(1).index
@@ -207,6 +210,8 @@ def build(d: pd.DataFrame, forecast: pd.DataFrame | None):
     cols = ASSETS + [CASH]
     res, turn = {}, {}
     for k, v in tg.items():
+        if only and k not in only:
+            continue
         r, tr = simulate(pd.DataFrame(v, index=cols).T, ret[cols])
         res[k], turn[k] = r, tr / (len(r) / 252) / 2
     return pd.DataFrame(res), turn, ret[CASH], tg

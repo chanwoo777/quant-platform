@@ -14,7 +14,8 @@ visitor's browser instead (docs/assets/live.js, dailyHistory). Files written to 
   global-extra.json  those columns, the 6-month sparkline and the signal's reason, loaded after the
                   table first draws (they were over half of the compressed screener)
   indices.json    the market-regime benchmark indices with returns and trend
-  symbols.json    [symbol, name, class, market] for search and autocomplete
+  symbols.json    [symbol, name, class, market] for search and autocomplete, with the Korean name as a fifth field
+                  for Korean listings (OpenDART's company list)
   sym/<xx>.json   per symbol: its screener row (with sparkline and reason), fundamentals and risk
                   statistics, in 256 buckets keyed by FNV-1a(symbol), so a ticker's page or the
                   watchlist loads a few small files instead of the whole screener
@@ -170,7 +171,7 @@ def series(values, digits: int = 5) -> list:
 EXTRA_COLS = ("why", "sp")
 SCREENER_COLS = [
     "s", "n", "a", "m", "sec", "sig", "sc", "t", "mo", "v", "q", "r", "an", "co", "r1d", "r1w", "r1m", "r3m", "ytd",
-    "m121", "fpe", "tpe", "pb", "dy", "roe", "cap", "u", "z", "px", "cur", "rsi", "d200", "also", "why", "sp", "dq",
+    "m121", "fpe", "tpe", "pb", "dy", "roe", "cap", "u", "z", "px", "cur", "rsi", "d200", "also", "why", "sp", "dq", "fv",
 ]
 
 
@@ -205,6 +206,14 @@ def _spark(points) -> list[int] | None:
     return [50] * len(v) if hi == lo else [int(round(99 * (x - lo) / (hi - lo))) for x in v]
 
 
+def usd_rates(scores: pd.DataFrame) -> dict[str, float]:
+    """US dollars per unit of each listing currency, as used by tonight's scoring (its dollar and local traded values)."""
+    if not {"adv_usd", "adv_local"} <= set(scores.columns):
+        return {}
+    r = (scores.adv_usd / scores.adv_local).where(scores.adv_local > 0).groupby(scores.currency).median().dropna()
+    return {str(c): sig(v, 6) for c, v in r.items() if v > 0}
+
+
 def export_global(out: Path, flags: dict[str, list[str]] | None = None) -> dict:
     """flags: {symbol: [quality flag codes]} from quant.web.quality, published as "dq" so the site
     marks every number that comes from a series that failed a check."""
@@ -215,6 +224,7 @@ def export_global(out: Path, flags: dict[str, list[str]] | None = None) -> dict:
     regimes = load_regimes().reset_index()
     if scores.empty:
         return {"global": 0}
+    risk = forecast_risk()
     cls = {"stock": "s", "etf": "e", "crypto": "c"}
     sector = scores.sector.where(scores.asset_class == "stock", scores.get("category"))
     rows = []
@@ -227,10 +237,10 @@ def export_global(out: Path, flags: dict[str, list[str]] | None = None) -> dict:
             rnd(r.dividend_yield, 2), rnd(r.return_on_equity), rnd(None if pd.isna(r.market_cap_usd) else r.market_cap_usd / 1e9, 2),
             1 if bool(r.unusual) else 0, rnd(r.zscore_1d, 1), sig(r.last_close, 6), r.currency, rnd(r.rsi_14, 0),
             rnd(r.dist_200), None if pd.isna(r.also_listed) else r.also_listed,
-            public_reason(r.rationale, r.analysts), _spark(r.sparkline), ",".join((flags or {}).get(r.symbol, [])) or None,
+            public_reason(r.rationale, r.analysts), _spark(r.sparkline), ",".join((flags or {}).get(r.symbol, [])) or None, risk.get(r.symbol),
         ])
     keep = [i for i, c in enumerate(SCREENER_COLS) if c not in EXTRA_COLS]
-    head = {"scored_at": pd.Timestamp(scores.scored_at.max()).isoformat(), "regimes": regimes.to_dict("records"),
+    head = {"scored_at": pd.Timestamp(scores.scored_at.max()).isoformat(), "regimes": regimes.to_dict("records"), "fx": usd_rates(scores),
             "counts": {k: int((scores.asset_class == v).sum()) for k, v in (("s", "stock"), ("e", "etf"), ("c", "crypto"))}}
     size = write(out / "global.json", {**head, "cols": [SCREENER_COLS[i] for i in keep], "rows": [[r[i] for i in keep] for r in rows]})
     size += write(out / "global-extra.json", {"s": [r[0] for r in rows],
@@ -252,7 +262,8 @@ def export_global(out: Path, flags: dict[str, list[str]] | None = None) -> dict:
                         "r3m": rnd(m.ret_3m), "ytd": rnd(m.ret_ytd), "d200": rnd(m.dist_200), "rsi": rnd(m.rsi_14, 0),
                         "vol": rnd(m.volatility), "mdd": rnd(m.max_drawdown_1y), "sp": _spark(m.sparkline)})
     size += write(out / "indices.json", indices)
-    size += write(out / "symbols.json", [r[:4] for r in rows] + [[i["s"], i["n"], "i", i["m"]] for i in indices])
+    ko = korean_names()
+    size += write(out / "symbols.json", [r[:4] + ([ko[r[0]]] if r[0] in ko else []) for r in rows] + [[i["s"], i["n"], "i", i["m"]] for i in indices])
 
     # Per-symbol fundamentals and statistics (no prices), bucketed so a page loads ~1/256 of them.
     info = scores.drop_duplicates("symbol").set_index("symbol")
@@ -276,6 +287,32 @@ def export_global(out: Path, flags: dict[str, list[str]] | None = None) -> dict:
         shutil.rmtree(out / old, ignore_errors=True)
     sym_size = sum(write(out / "sym" / f"{b}.json", content) for b, content in buckets.items())
     return {"global": size, "sym": sym_size, "symbols": len(rows), "indices": len(indices), "head": head}
+
+
+def forecast_risk() -> dict[str, float]:
+    """{symbol: forecast volatility a year} from the nightly scan (quant/universe/risk.py); empty before its first run."""
+    try:
+        from quant.config import get_settings
+
+        return json.loads((get_settings().data_dir / "signals" / "risk.json").read_text(encoding="utf-8"))["vol"]
+    except Exception as exc:
+        log.warning("forecast risk unavailable (%s)", type(exc).__name__)
+        return {}
+
+
+def korean_names() -> dict[str, str]:
+    """{"005930.KS": "삼성전자"} for Korean listings, from the OpenDART company list the credit step keeps
+    (dates and names only; no key is needed to read the saved copy). Empty when it hasn't been fetched."""
+    try:
+        from quant.config import get_settings
+
+        path = get_settings().data_dir / "cache" / "dart" / "corp_codes.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        codes = doc.get("codes", doc)
+        return {f"{code}{ending}": v["name"] for code, v in codes.items() if isinstance(v, dict) and v.get("name") for ending in (".KS", ".KQ")}
+    except Exception as exc:
+        log.warning("Korean company names unavailable (%s)", type(exc).__name__)
+        return {}
 
 
 def fundamentals_dates() -> dict[str, str]:
@@ -596,8 +633,11 @@ SITE_URL = "https://chanwoo777.github.io/quant-platform/"
 # of index.html with their own title, description and canonical URL, and the app reads the route from the
 # path. The same titles are in docs/assets/app.js (ROUTE_META), set when the visitor moves between pages.
 SEO_PAGES = {
-    "start": ("Start here", "Three one-click examples: compare big-tech peers, measure a basket's risk, and price an option classically and on a quantum simulator."),
-    "global": ("Global stock screener", "Screen about 11,000 stocks, ETFs and coins in 21 markets by trend, momentum, value, quality and risk, with tonight's daily brief."),
+    "start": ("Today", "Tonight's risk forecast for 12 broad funds, the model portfolio, market regimes, and search across 11,000 stocks, ETFs and coins."),
+    "signals": ("Chart signals", "Tonight's chart signals from seven popular methods, with each method's real results after costs beside the market."),
+    "model": ("Model portfolio", "Twelve broad funds weighted by a rule chosen on 2008 to 2017 data and tested on the years after, beside equal weight and 60/40."),
+    "case-study": ("Case study", "A forecasting and allocation test with rules fixed in advance: what was tried, what failed and what the site uses."),
+    "global": ("Global stock screener", "Screen about 11,000 stocks, ETFs and coins in 21 markets by trend, momentum, value, quality and forecast risk."),
     "markets": ("Market overview", "The market regime, risk score and stance, the S&P 500 shaded by regime, FRED economic indicators and breaking news."),
     "compare": ("Compare", "Two to five tickers side by side: returns, risk, Sharpe and Sortino, factor exposures, margins and correlation."),
     "quantum": ("Quantum computing for investors", "How quantum algorithms work, from zero, and what they could do for option pricing, risk and portfolios, next to the classical methods."),
@@ -643,6 +683,14 @@ def export_signals(out: Path, data_dir: Path) -> int | None:
     if not path.exists():
         return None
     return write(out / "signals.json", json.loads(path.read_text(encoding="utf-8")))
+
+
+def export_model(out: Path, data_dir: Path) -> int | None:
+    """The model portfolio and the study behind it as data/model.json; None before its first run."""
+    path = data_dir / "cache" / "model" / "model.json"
+    if not path.exists():
+        return None
+    return write(out / "model.json", json.loads(path.read_text(encoding="utf-8")))
 
 
 def export_digest(out: Path) -> int | None:
@@ -748,6 +796,7 @@ def build(site_dir: Path | None = None, quantum: bool = True, track_log: bool = 
     step("brief", lambda: export_brief(out, data_dir, c))
     step("credit", lambda: export_credit(out, data_dir))
     step("signals", lambda: export_signals(out, data_dir))
+    step("model", lambda: export_model(out, data_dir))
     step("digest", lambda: export_digest(out))
     step("changelog", lambda: write(out / "changelog.json", changelog.build(ROOT, data_dir / "changelog.json")))
 

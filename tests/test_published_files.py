@@ -7,11 +7,12 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
-ALLOWED = {".html", ".js", ".css", ".png", ".webp", ".svg", ".ico", ".webmanifest", ".nojekyll", ""}
+ALLOWED = {".html", ".js", ".css", ".png", ".webp", ".svg", ".ico", ".webmanifest", ".nojekyll", ".woff2", ""}
 
 
 def test_docs_holds_only_site_files():
-    odd = [str(p.relative_to(DOCS)) for p in DOCS.rglob("*") if p.is_file() and (p.suffix or p.name) not in ALLOWED]
+    odd = [str(p.relative_to(DOCS)) for p in DOCS.rglob("*") if p.is_file() and (p.suffix or p.name) not in ALLOWED
+           and not (p.parent.name == "fonts" and p.name.endswith("-OFL.txt"))]  # the fonts' licence must travel with them
     assert not odd, odd
 
 

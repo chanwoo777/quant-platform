@@ -1,11 +1,13 @@
-"""Part 1 of research/PROTOCOL.md: which model forecasts risk best?  
+"""Part 1 of research/PROTOCOL.md: which model forecasts risk best?
 
     python research/vol_study.py ohlc.pkl out_dir                       the simple models
     python research/vol_study.py ohlc.pkl out_dir --fm MODEL_DIR etf    Chronos-3 (and again with "stock")
     python research/vol_study.py ohlc.pkl out_dir --score               the comparison
 """
 from __future__ import annotations
-import sys, time
+
+import sys
+import time
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -20,9 +22,9 @@ ETFS = set("SPY QQQ IWM MDY EFA EEM VGK EWJ EWY VNQ TLT IEF SHY LQD HYG TIP GLD 
 
 def daily_variance(d: pd.DataFrame) -> pd.DataFrame:
     """Overnight return squared plus the Rogers-Satchell range variance of the session."""
-    o, h, l, c = (np.log(d[f].where(d[f] > 0)) for f in ("Open", "High", "Low", "Close"))
-    h, l = np.maximum(h, np.maximum(o, c)), np.minimum(l, np.minimum(o, c))
-    rs = (h - o) * (h - c) + (l - o) * (l - c)
+    o, h, lo, c = (np.log(d[f].where(d[f] > 0)) for f in ("Open", "High", "Low", "Close"))
+    h, lo = np.maximum(h, np.maximum(o, c)), np.minimum(lo, np.minimum(o, c))
+    rs = (h - o) * (h - c) + (lo - o) * (lo - c)
     return ((o - c.shift()) ** 2 + rs).clip(lower=FLOOR)
 
 
@@ -31,7 +33,9 @@ def targets(v):  # mean variance over t+1..t+h, dated t
 
 
 def har_features(v, r):
-    lv = lambda n: np.log(v.rolling(n).mean())
+    def lv(n):
+        return np.log(v.rolling(n).mean())
+
     neg = np.log((r.clip(upper=0) ** 2).rolling(5).mean() + FLOOR)
     return {"d": lv(1), "w": lv(5), "m": lv(21), "q": lv(63), "neg": neg}
 
@@ -128,9 +132,10 @@ def score(out: Path, v, y):
 
 
 def main():
-    d = pd.read_pickle(sys.argv[1]); out = Path(sys.argv[2]); fm = "--fm" in sys.argv
+    d, out, fm = pd.read_pickle(sys.argv[1]), Path(sys.argv[2]), "--fm" in sys.argv
     d = d.drop(columns="BIL", level=1)          # Treasury bills are the cash asset, their "variance" is tick noise
-    v = daily_variance(d); r = np.log(d["Close"]).diff(); y = targets(v)
+    v, r = daily_variance(d), np.log(d["Close"]).diff()
+    y = targets(v)
     if fm:
         dates = v.loc["2008-06-01":].index[::5]        # every fifth session keeps the run affordable
         shard = sys.argv[sys.argv.index("--fm") + 2] if len(sys.argv) > sys.argv.index("--fm") + 2 else "all"

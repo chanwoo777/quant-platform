@@ -2,6 +2,7 @@
 markets and SEC registrants with no exchange, penny stocks included) plus the stocks of the global universe.
 
     python -m quant.universe.signals          # update the price store, scan, write data/signals/signals.json
+    python -m quant.universe.signals --stored # scan the prices already stored
 
 The nightly cycle runs it after the universe refresh. Daily open / high / low / close / volume for about a year
 are kept in wide Parquet tables in data/signals/ (the universe store keeps only close and volume). The scan runs
@@ -42,7 +43,8 @@ FIELDS = ("open", "high", "low", "close", "volume")
 KEEP_DAYS = 320  # the 200-day average plus room for its warm-up
 MIN_BARS = 120
 FRESH = 3  # a buy or sell counts as current for 3 sessions
-TOP = 60  # ranked buys and sells kept per method in the published file; the page shows the best 10 after its filters
+TOP = 40  # ranked buys and sells kept per method and group (US exchange-listed at $5 or more; everything else): the page
+# shows ten after its filters, and by default it shows the first group
 PENNY = 5.0  # SEC Rule 3a51-1: under $5 a share
 US_TICKER = re.compile(r"^[A-Z]{1,5}(-[A-Z]{1,2})?$")
 # Left out of the rankings (still scanned): blank-check shells, whose units sit near $10 until a deal and flip
@@ -51,6 +53,9 @@ SHELL = re.compile(r"acquisition|blank check|spac|capital merger|merger corp",
 MIN_PRICE, MIN_ADV = 0.01, 5_000.0
 MIN_COVERAGE = 0.9  # share of an exchange's stocks that need a day's close for it to count (a normal day has 93-100%)
 MAX_BEHIND = 2  # weekdays that day may trail the last finished one: Yahoo leaves the newest candle blank for hours, plus a holiday
+COST = 0.001  # charged on each buy and each sell in the published results
+LIQUID_ADV = 1_000_000.0  # those results use US-listed stocks at $5 or more that trade at least this much a day
+MIN_TRADES = 20  # fewer closed trades than this say nothing about a stock, so the page hides the win rate
 WORKERS = max(1, min(4, (os.cpu_count() or 2) // 2))  # Node.js processes at once; half the processors stay free
 MAX_BAD_BARS = 3  # more impossible candles than this (a close above the high, say): the history is downloaded again
 # When each market's daily candle is final (local time, with room for the closing auction and the data feed).
@@ -235,6 +240,39 @@ def update(symbols: list[str], full_period: str = "15mo", refresh_period: str = 
             "period": refresh_period, "stored": int(len(out["close"].columns))}
 
 
+# --- what each method really earned -----------------------------------------------------------------
+
+def benchmark() -> pd.Series:
+    """SPY's closes (dividends included) from the universe store; empty when it isn't there."""
+    try:
+        from quant.universe.prices import load as load_prices
+
+        close = load_prices("close")
+        return close["SPY"].dropna() if "SPY" in close else pd.Series(dtype=float)
+    except Exception:
+        log.exception("signal results: no benchmark")
+        return pd.Series(dtype=float)
+
+
+def method_results(trades: list[list], spy: pd.Series) -> dict | None:
+    """Closed trades [bought, sold, return] -> how the method did after costs, beside holding the index over exactly
+    the same days. Every trade counts once; trades overlap, so these are averages per trade, not a portfolio."""
+    if not trades or not len(spy):
+        return None
+    t = pd.DataFrame(trades, columns=["buy", "sell", "ret"])
+    on = lambda col: spy.reindex(pd.DatetimeIndex(t[col]), method="ffill").to_numpy()  # noqa: E731
+    index = on("sell") / on("buy") - 1
+    net = (1 + t["ret"].to_numpy()) * (1 - COST) ** 2 - 1
+    ok = np.isfinite(index) & np.isfinite(net)
+    if not ok.any():
+        return None
+    net, index = net[ok], index[ok]
+    # Median and mean both: a few trades that multiply many times over pull the mean far from the usual trade.
+    return {"trades": int(len(net)), "win": round(float((net > 0).mean()), 4), "median": round(float(np.median(net)), 5),
+            "mean": round(float(np.clip(net, -1, np.quantile(net, 0.999)).mean()), 5), "index_mean": round(float(index.mean()), 5),
+            "beat": round(float((net > index).mean()), 4), "from": str(t["buy"].min()), "to": str(t["sell"].max())}
+
+
 # --- the scan ---------------------------------------------------------------------------------------
 
 def final_date(market: str, now: datetime) -> pd.Timestamp:
@@ -323,8 +361,16 @@ def rank(rows: list[dict], side: str) -> list[dict]:
     return sorted(cur, key=lambda r: (-(r.get("score") or 0), r["bars_ago"], -win(r), -(r.get("adv") or 0)))
 
 
+def published(ranked: list[dict]) -> list[dict]:
+    """The rows the site gets, in rank order: the first TOP of the ordinary US listings and the first TOP of the rest."""
+    plain = [r for r in ranked if r.get("market") == "US" and not r.get("penny") and not r.get("otc")][:TOP]
+    other = [r for r in ranked if r.get("market") != "US" or r.get("penny") or r.get("otc")][:TOP]
+    keep = {id(r) for r in plain + other}
+    return [r for r in ranked if id(r) in keep]
+
+
 def scan(names: pd.DataFrame, store: dict[str, pd.DataFrame] | None = None, engine=run_engine, chunk: int = 1500,
-         now: datetime | None = None) -> dict:
+         now: datetime | None = None, spy: pd.Series | None = None) -> dict:
     """Every method on every stock with its exchange's latest covered day and enough candles -> per method, the best
     current buys and sells. Raises StalePrices when that day is too old for the US; another exchange that falls behind
     is left out."""
@@ -356,14 +402,22 @@ def scan(names: pd.DataFrame, store: dict[str, pd.DataFrame] | None = None, engi
 
     syms = [s for s in info.index if s in store["close"].columns and exchange_of(s) in current and s not in broken]
 
+    def liquid(s: str, d: dict) -> bool:
+        m = info.loc[s]
+        return bool(m["market"] == "US" and m["venue"] not in ("OTC", "no exchange") and d["close"][-1] >= PENNY and (adv_of(s) or 0) >= LIQUID_ADV
+                    and not SHELL.search(str(m["name"] or "")))
+
     def work(i: int) -> tuple[int, dict]:
-        batch = [{"s": s, "d": d} for s in syms[i:i + chunk] if (d := series_for(store, s, current[exchange_of(s)]))]
+        batch = [{"s": s, "d": d, "t": liquid(s, d)} for s in syms[i:i + chunk] if (d := series_for(store, s, current[exchange_of(s)]))]
         return len(batch), engine(batch) if batch else {}
 
     with ThreadPoolExecutor(WORKERS) as pool:  # each batch is its own Node.js process
         done = list(pool.map(work, range(0, len(syms), chunk)))
+    trades: dict[str, list] = {}
     for n_batch, out in done:
         scanned += n_batch
+        for method, t in out.get("trades", {}).items():
+            trades.setdefault(method, []).extend(t)
         for method, n in out.get("holding", {}).items():
             holding[method] = holding.get(method, 0) + n
         for method, rows in out.get("results", {}).items():
@@ -374,15 +428,18 @@ def scan(names: pd.DataFrame, store: dict[str, pd.DataFrame] | None = None, engi
                                                            penny=bool(r["price"] < PENNY) if meta["market"] == "US" else False,
                                                            otc=venue in ("OTC", "no exchange")))
     methods = {}
+    spy = benchmark() if spy is None else spy
     for method in set(results) | set(holding):
         rows = results.get(method, [])
         buys, sells = rank(rows, "buy"), rank(rows, "sell")
-        methods[method] = {"buys": buys[:TOP], "sells": sells[:TOP], "n_buys": len(buys), "n_sells": len(sells), "holding": holding.get(method, 0)}
+        methods[method] = {"buys": published(buys), "sells": published(sells), "n_buys": len(buys), "n_sells": len(sells), "holding": holding.get(method, 0),
+                           "results": method_results(trades.get(method, []), spy)}
     # For the alerts (quant/alerts.py), never published: every signal of the last two sessions, ranked or not.
     newest = [{k: r.get(k) for k in ("s", "side", "date", "price", "stop")} | {"method": m} for m, rows in results.items() for r in rows if r["bars_ago"] <= 1]
     last = us["session"] if us else max(current.values(), default=pd.NaT)
     return {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "as_of": f"{last:%Y-%m-%d}" if pd.notna(last) else None, "fresh_sessions": FRESH, "penny_under": PENNY,
+            "cost": COST, "min_trades": MIN_TRADES,
             "sessions": {ex or "US": {"date": f"{x['session']:%Y-%m-%d}", "coverage": round(x["coverage"], 3), "behind": x["behind"], "used": x["ok"]}
                          for ex, x in sorted(sessions.items())},
             "counts": {"listed": int(len(names)), "scanned": scanned,
@@ -390,15 +447,35 @@ def scan(names: pd.DataFrame, store: dict[str, pd.DataFrame] | None = None, engi
             "methods": methods, "newest": newest}
 
 
-def run() -> dict:
+def run(refresh: bool = True) -> dict:
     names = symbol_list()
     log.info("signal scan: %d stocks (%d US, %d OTC or no exchange)", len(names), (names["market"] == "US").sum(),
              names["venue"].isin(["OTC", "no exchange"]).sum())
-    stats = update(names["symbol"].tolist())
-    log.info("signal scan: prices stored for %(stored)d stocks (%(period)s refresh, %(rebased)d re-adjusted, %(repaired)d repaired)", stats)
+    stats = update(names["symbol"].tolist()) if refresh else {}
+    if stats:
+        log.info("signal scan: prices stored for %(stored)d stocks (%(period)s refresh, %(rebased)d re-adjusted, %(repaired)d repaired)", stats)
     doc = scan(names)
     doc["update"] = stats
     (store_dir() / "fresh.json").write_text(json.dumps(doc.pop("newest")), encoding="utf-8")
+    try:
+        from quant.universe import risk
+
+        r = risk.forecast_all({f: load(f) for f in FIELDS})
+        r["as_of"] = doc["as_of"]
+        (store_dir() / "risk.json").write_text(json.dumps(r), encoding="utf-8")
+        for m in doc["methods"].values():
+            for x in m["buys"] + m["sells"]:
+                x["fv"] = r["vol"].get(x["s"])
+        log.info("forecast risk: %d stocks", len(r["vol"]))
+    except Exception:
+        log.exception("the risk forecast failed; the site keeps the last one")
+    try:
+        from quant.universe import signal_log
+
+        signal_log.append(doc, store_dir() / "forward.csv")
+        doc["forward"] = signal_log.score(store_dir() / "forward.csv", load("close"), benchmark())
+    except Exception:
+        log.exception("the forward log of chart signals failed")
     (store_dir() / "signals.json").write_text(json.dumps(doc), encoding="utf-8")
     log.info("signal scan: %d scanned; current buys by method: %s", doc["counts"]["scanned"],
              ", ".join(f"{k} {v['n_buys']}" for k, v in sorted(doc["methods"].items())))
@@ -409,5 +486,5 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s")
     for noisy in ("yfinance", "urllib3", "peewee"):
         logging.getLogger(noisy).setLevel(logging.ERROR)
-    d = run()
+    d = run(refresh="--stored" not in sys.argv)
     print(json.dumps(d["counts"]))
