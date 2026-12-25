@@ -1,4 +1,4 @@
-"""Forecast risk for every scanned stock: how much its price is likely to swing over the next month.
+"""Forecast risk for every scanned stock and every liquid ETF: how much its price is likely to swing over the next month.
 
 The model is a log-HAR regression on daily high-low-open-close ranges (Corsi 2009, with the last week's losses as an
 extra input). It was chosen by the test in research/PROTOCOL.md; research/short_history.py checks the version used
@@ -85,7 +85,7 @@ def run() -> dict:
     if last.exists():  # the scan's date: some markets trade on days the US doesn't
         doc["as_of"] = json.loads(last.read_text(encoding="utf-8"))["as_of"]
     (store_dir() / "risk.json").write_text(json.dumps(doc), encoding="utf-8")
-    log.info("forecast risk: %d stocks", len(doc["vol"]))
+    log.info("forecast risk: %d stocks and funds", len(doc["vol"]))
     return doc
 
 

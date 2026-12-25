@@ -101,6 +101,19 @@ const riskKey = () => `<ul class="depth-key">${RISK_WORDS.map((w, i) => `<li><i 
 /** The range a price should end in, 9 times out of 10, after `days` sessions: 1.645 standard deviations. */
 const riskRange = (px, v, days = 21) => { const w = 1.645 * v * Math.sqrt(days / 252); return [px * Math.exp(-w), px * Math.exp(w)]; };
 
+/** The numbers on a stock page as plain sentences, by rule: size, the year so far, how rough it may be, how it compares. */
+function plainRead(r) {
+  if (!r || r.a === "i") return "";
+  const L = [], p = (x) => pct(Math.abs(x), 0, false);
+  if (r.a === "s" && ok(r.cap)) L.push(document.documentElement.lang === "ko" ? `회사 전체의 가치는 약 ${r.cap >= 1000 ? `${num(r.cap / 1000, 1)}조` : `${num(r.cap * 10, 0)}억`} 달러입니다.` : `The whole company is worth about ${r.cap >= 1000 ? `$${num(r.cap / 1000, 1)} trillion` : `$${num(r.cap, r.cap >= 10 ? 0 : 1)} billion`}.`);
+  if (ok(r.ytd)) L.push(Math.abs(r.ytd) < 0.005 ? "Its price is about where it started the year." : r.ytd > 0 ? `Its price is up ${p(r.ytd)} this year.` : `Its price is down ${p(r.ytd)} this year.`);
+  if (ok(r.d200) && Math.abs(r.d200) >= 0.005) L.push(r.d200 > 0 ? `It is ${p(r.d200)} above its average of the last 200 sessions.` : `It is ${p(r.d200)} below its average of the last 200 sessions.`);
+  if (ok(r.fv)) L.push(`Over the next month, the model expects a move smaller than ${pct(r.fv * Math.sqrt(21 / 252), 0, false)} either way about two times out of three.`);
+  if (r.a === "s" && ok(r.v)) L.push(r.v >= 67 ? "Measured against its profits and assets, it is cheaper than most similar stocks." : r.v <= 33 ? "Measured against its profits and assets, it is more expensive than most similar stocks." : "Measured against its profits and assets, its price is in the middle of similar stocks.");
+  if (r.a === "s" && ok(r.q)) L.push(r.q >= 67 ? "It is more profitable than most of them." : r.q <= 33 ? "It is less profitable than most of them." : "Its profitability is about average.");
+  return L.length < 2 ? "" : `<section class="plain"><h2>In plain words</h2><p>${L.map((x) => `<span>${x}</span>`).join(" ")}</p></section>`;
+}
+
 const tone = (x) => (!ok(x) ? "" : x > 0 ? "pos" : x < 0 ? "neg" : "");
 const toneMark = { bullish: "▲ bullish", bearish: "▼ bearish", neutral: "● neutral" };
 // The data keeps its codes (BUY / HOLD / AVOID); the page shows neutral words, never an instruction to trade.
@@ -1596,6 +1609,7 @@ async function viewStockDeep(view, ticker) {
       ${kpi("Momentum 12-1", d.score ? pct(d.score.momentum_12_1, 0) : "–", "", "Return from 12 months to 1 month ago (Jegadeesh & Titman 1993)", "deep-scores")}
       ${kpi("Factor score", d.score ? `${num(d.score.composite, 0)}/100` : "–", d.score ? `rank ${d.score.rank} of ${d.score.of}` : "", "", "deep-scores")}
     </div>
+    <div id="s-plain"></div>
     ${riskNote()}
     <div class="controls">
       <div class="control"><span class="label">Range</span>${chips("span", ["3M", "6M", "1Y", "All"].map((s) => [s, s]), S.span, false)}</div>
@@ -1627,7 +1641,7 @@ async function viewStockDeep(view, ticker) {
       ], d.news, { tall: true, empty: "No on-topic headlines for this ticker yet." })}</div>
     </div>`;
   bindAssetHeader(view, ticker, "stock");
-  rowFor(ticker).then((r) => { const box = $("#s-risk", view); if (r && $("#s-fv", view)) $("#s-fv", view).innerHTML = riskChip(r.fv); if (box && r) { box.innerHTML = riskPanel(ticker, snap.close, r.fv, r.cur, r.er); bindRiskPanel(view); } }).catch(() => {});
+  rowFor(ticker).then((r) => { const box = $("#s-risk", view); if (r && $("#s-fv", view)) $("#s-fv", view).innerHTML = riskChip(r.fv); if (r && $("#s-plain", view)) $("#s-plain", view).innerHTML = plainRead(r); if (box && r) { box.innerHTML = riskPanel(ticker, snap.close, r.fv, r.cur, r.er); bindRiskPanel(view); } }).catch(() => {});
   const draw = () => { toUrl(); if (h && !h.error && $("#s-chart")) drawStockChart(d); };
   bindChips(view, "span", S.span, false, draw);
   bindChips(view, "layers", S.layers, true, draw);
@@ -1700,6 +1714,7 @@ async function viewStockUniverse(view, sym, row) {
   view.innerHTML = `
     ${assetHeader(sym, row.n, sub, "stock")}
     <div class="grid g5" id="u-tiles">${tiles(null)}</div>
+    ${plainRead(row)}
     ${riskNote()}
     <div class="controls">
       <div class="control"><span class="label">Range</span>${chips("uspan", ["3M", "6M", "1Y", "All"].map((s) => [s, s]), U.span, false)}</div>

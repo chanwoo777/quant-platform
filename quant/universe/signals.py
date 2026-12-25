@@ -119,6 +119,21 @@ def universe_stocks() -> pd.DataFrame:
                         columns=["symbol", "name", "venue", "market"])
 
 
+def fund_symbols() -> list[str]:
+    """The universe's liquid ETFs: their candles are stored for the risk forecast (quant/universe/risk.py), not scanned."""
+    from sqlalchemy import select
+
+    from quant.db import init_db, session_scope
+    from quant.universe.models import Instrument
+
+    try:
+        with session_scope(init_db()) as s:
+            return list(s.scalars(select(Instrument.symbol).where(Instrument.asset_class == "etf", Instrument.active.is_(True))))
+    except Exception as exc:
+        log.warning("signal scan: no fund list (%s: %s)", type(exc).__name__, exc)
+        return []
+
+
 def symbol_list() -> pd.DataFrame:
     """Every stock to scan: the universe's rows win for names and markets; the SEC list adds the rest of the US."""
     frames = []
@@ -451,9 +466,9 @@ def run(refresh: bool = True) -> dict:
     names = symbol_list()
     log.info("signal scan: %d stocks (%d US, %d OTC or no exchange)", len(names), (names["market"] == "US").sum(),
              names["venue"].isin(["OTC", "no exchange"]).sum())
-    stats = update(names["symbol"].tolist()) if refresh else {}
+    stats = update(list(dict.fromkeys(names["symbol"].tolist() + fund_symbols()))) if refresh else {}
     if stats:
-        log.info("signal scan: prices stored for %(stored)d stocks (%(period)s refresh, %(rebased)d re-adjusted, %(repaired)d repaired)", stats)
+        log.info("signal scan: prices stored for %(stored)d stocks and funds (%(period)s refresh, %(rebased)d re-adjusted, %(repaired)d repaired)", stats)
     doc = scan(names)
     doc["update"] = stats
     (store_dir() / "fresh.json").write_text(json.dumps(doc.pop("newest")), encoding="utf-8")
@@ -466,7 +481,7 @@ def run(refresh: bool = True) -> dict:
         for m in doc["methods"].values():
             for x in m["buys"] + m["sells"]:
                 x["fv"] = r["vol"].get(x["s"])
-        log.info("forecast risk: %d stocks", len(r["vol"]))
+        log.info("forecast risk: %d stocks and funds", len(r["vol"]))
     except Exception:
         log.exception("the risk forecast failed; the site keeps the last one")
     try:
