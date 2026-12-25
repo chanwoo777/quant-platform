@@ -442,7 +442,7 @@ function isDark() {
   return t ? t === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 const pal = () => (isDark() ? PAL.dark : PAL.light);
-const FONT = 'Archivo, "QP Hangul", "Malgun Gothic", system-ui, sans-serif';
+const FONT = 'Archivo, "QP Hangul", "QP Hangul Rest", "Malgun Gothic", system-ui, sans-serif';
 
 function layout(height, extra = {}) {
   const c = pal();
@@ -568,11 +568,26 @@ function tradingViewUrl(sym) {
   const s = /-USD$/.test(sym) ? `${sym.replace(/-USD$/, "")}USD` : v ? `${v}:${ex === "HK" ? String(+code) : code}` : code.replace("-", ".");
   return `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(s)}`;
 }
+/** TradingView's embedded chart: a framed page from their own domain, so none of their code runs in this site. It loads
+ * only on a click. US listings and coins only: their embed doesn't carry Korea and most other exchanges. */
+function tvButton(sym) {
+  return /^[A-Z][A-Z0-9-]{0,9}$/.test(sym) ? `<button class="btn q-small" type="button" data-tv="${esc(sym)}">Show TradingView's chart here</button> ` : "";
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-tv]");
+  if (!b) return;
+  const sym = b.dataset.tv, cfg = { symbol: /-USD$/.test(sym) ? sym.replace("-", "") : sym.replace("-", "."), interval: "D", theme: isDark() ? "dark" : "light", autosize: true };
+  const frame = document.createElement("iframe");
+  frame.className = "tv-frame"; frame.title = tr(`${sym} chart by TradingView`); frame.referrerPolicy = "no-referrer";
+  frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");
+  frame.src = `https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=${document.documentElement.lang === "ko" ? "kr" : "en"}#${encodeURIComponent(JSON.stringify(cfg))}`;
+  (b.closest("[data-nightly]") || b.parentElement).replaceWith(frame);
+});
 /** Stands in for a chart whose prices couldn't load: last night's six-month line from the site's own data (the shape
  * only: the site doesn't publish price history), with what went wrong, a retry and a link out. */
 function nightlyChart(sym, row, message) {
   const tv = tradingViewUrl(sym), pts = row && row.sp, c = pal();
-  const actions = `${tv ? `<a class="btn q-small" href="${esc(tv)}" target="_blank" rel="noopener noreferrer"><span>Open on TradingView</span>&nbsp;${icon("out")}</a>` : ""}`;
+  const actions = `${tvButton(sym)}${tv ? `<a class="btn q-small" href="${esc(tv)}" target="_blank" rel="noopener noreferrer"><span>Open on TradingView</span>&nbsp;${icon("out")}</a>` : ""}`;
   if (!pts || pts.length < 2) return `${errorBox(message)}<p>${actions}</p>`;
   const W = 900, H = 300, lo = Math.min(...pts), hi = Math.max(...pts), xy = pts.map((p, i) => [(i / (pts.length - 1)) * W, 14 + (1 - (p - lo) / (hi - lo || 1)) * (H - 28)]);
   const line = xy.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" ");
@@ -596,8 +611,20 @@ async function priceHistory(sym, opts) {
 const ohlcv = (h) => ({ time: h.dates, open: h.open, high: h.high, low: h.low, close: h.close, volume: h.volume });
 const usTicker = (sym) => /^[A-Z][A-Z0-9-]{0,6}$/.test(sym) && !sym.endsWith("-USD");
 
+/** The next earnings report ("2027-01-29", "e" on the end while it is an estimate): {day, est, days} or null once it has passed. */
+function earningsOf(er) {
+  if (!er) return null;
+  const day = er.slice(0, 10), days = Math.round((Date.parse(day) - Date.parse(new Date().toISOString().slice(0, 10))) / 864e5);
+  return days < 0 ? null : { day, est: er.length > 10, days };
+}
+function earningsNote(er) {
+  const e = earningsOf(er);
+  if (!e) return "";
+  return `<p class="soft" style="margin:8px 0 0">${e.days <= 31 ? `<span class="badge warn">${esc(tr("Earnings"))}</span> ` : ""}<span>${`Next earnings report: ${e.day}${e.est ? " (estimated)" : ""}.`}</span>
+    ${e.days <= 31 ? "<span>Prices often move more than usual that day, and the forecast does not know the date.</span>" : ""}</p>`;
+}
 /** Forecast risk for one stock: the band, the month's range, and a position-size calculator that uses it. */
-function riskPanel(sym, px, v, cur) {
+function riskPanel(sym, px, v, cur, er) {
   if (!ok(v)) return "";
   const [lo, hi] = ok(px) ? riskRange(px, v) : [], d = (x) => num(x, x >= 1000 ? 0 : 2), down = 1 - Math.exp(-1.645 * v * Math.sqrt(21 / 252));
   return `<div class="panel" id="risk-panel" data-vol="${v}">
@@ -605,7 +632,7 @@ function riskPanel(sym, px, v, cur) {
       <div><h2 style="margin-top:0" data-nofresh>Forecast risk ${mq("forecast-risk")}</h2>
         <p style="font-size:1.05rem;margin:0 0 8px">${riskChip(v)}</p>
         <p class="soft" style="margin:0">${ok(px) ? `<span>In about 9 months out of 10, a price at ${d(px)} should be between</span> <b class="num">${d(lo)}</b> <span>and</span> <b class="num">${d(hi)}</b> <span>${esc(cur || "")} a month from now.</span>` : ""}
-          <span>The model says how far the price may move, not which way.</span></p></div>
+          <span>The model says how far the price may move, not which way.</span></p>${earningsNote(er)}</div>
       <div><h2 style="margin-top:0" data-nofresh>Size a position by its risk</h2>
         <div class="controls" style="margin:0 0 8px"><div class="control"><label for="rk-acc">Portfolio value</label><input id="rk-acc" type="number" min="0" step="100" value="10000" style="width:130px"></div>
           <div class="control"><label for="rk-loss">Largest loss to accept (%)</label><input id="rk-loss" type="number" min="0.1" max="100" step="0.5" value="1"></div></div>
@@ -971,6 +998,7 @@ const SCREEN_COLS = [
   { h: "Fwd P/E", wide: 1, sort: "fpe", r: 1, f: (r) => num(r.fpe, 1) },
   { h: "Mkt cap $B", sort: "cap", r: 1, f: (r) => num(r.cap, r.cap >= 100 ? 0 : 1) },
   { h: "6M", cls: "spark-cell", f: (r) => spark(r.sp) },
+  { h: "Earnings", wide: 1, sort: "er", f: (r) => { const e = earningsOf(r.er); return e ? `${e.day}${e.est ? ` <span class="muted">${esc(tr("est."))}</span>` : ""}` : "–"; } },
   { h: "Why", wide: 1, cls: "wrap-text", f: (r) => `<div class="clamp" title="${esc(r.why)}">${esc(r.why)}</div>` },
 ];
 
@@ -1576,7 +1604,7 @@ async function viewStockDeep(view, ticker) {
     <details class="chart-tools"${narrow() ? "" : " open"}><summary>Indicators and signals</summary><div class="controls" style="margin-top:0" id="s-ind">${indicatorChipsHtml(ANY_BARS)}</div></details>
     <div class="chart-title" id="s-title" data-nofresh></div>
     <div class="chart" id="s-chart" style="min-height:640px"><div class="loading">Loading prices…</div></div>
-    <p class="caption">Candles: blue up, orange down. ▲ / ▼ / ● news markers = bullish / bearish / neutral FinBERT average of on-topic headlines,
+    <p class="caption" id="s-cap">Candles: blue up, orange down. ▲ / ▼ / ● news markers = bullish / bearish / neutral FinBERT average of on-topic headlines,
       placed on the session they first affected. Star = unusual move; hover for the explanation. <span id="s-src"></span></p>
     <div id="s-risk"></div>
     <details><summary>Indicator readings ${mq("indicators")}</summary><ul class="reasons">${(snap.readings || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul></details>
@@ -1599,7 +1627,7 @@ async function viewStockDeep(view, ticker) {
       ], d.news, { tall: true, empty: "No on-topic headlines for this ticker yet." })}</div>
     </div>`;
   bindAssetHeader(view, ticker, "stock");
-  rowFor(ticker).then((r) => { const box = $("#s-risk", view); if (r && $("#s-fv", view)) $("#s-fv", view).innerHTML = riskChip(r.fv); if (box && r) { box.innerHTML = riskPanel(ticker, snap.close, r.fv, r.cur); bindRiskPanel(view); } }).catch(() => {});
+  rowFor(ticker).then((r) => { const box = $("#s-risk", view); if (r && $("#s-fv", view)) $("#s-fv", view).innerHTML = riskChip(r.fv); if (box && r) { box.innerHTML = riskPanel(ticker, snap.close, r.fv, r.cur, r.er); bindRiskPanel(view); } }).catch(() => {});
   const draw = () => { toUrl(); if (h && !h.error && $("#s-chart")) drawStockChart(d); };
   bindChips(view, "span", S.span, false, draw);
   bindChips(view, "layers", S.layers, true, draw);
@@ -1607,7 +1635,7 @@ async function viewStockDeep(view, ticker) {
   h = await pxLoad;
   const ind = $("#s-ind", view);
   if (!ind || !ind.isConnected) return;  // the visitor moved on
-  if (h.error) { await screenerExtra().catch(() => {}); $("#s-chart", view).innerHTML = nightlyChart(ticker, await rowFor(ticker).catch(() => null), h.error); ind.innerHTML = indicatorChipsHtml({ close: [] }); return; }
+  if (h.error) { $("#s-cap", view).hidden = true; $("#s-chart", view).style.minHeight = "0"; $("#s-chart", view).innerHTML = nightlyChart(ticker, await rowFor(ticker).catch(() => null), h.error); ind.innerHTML = indicatorChipsHtml({ close: [] }); return; }
   Object.assign(d, { d: h.dates, o: h.open, h: h.high, l: h.low, c: h.close, v: h.volume, src: h.source });
   const n = d.c.length;
   if (n > 1) $("#s-chg", view).innerHTML = `${signed(d.c[n - 1] / d.c[n - 2] - 1, 2)} · `;
@@ -1679,7 +1707,7 @@ async function viewStockUniverse(view, sym, row) {
     <details class="chart-tools"${narrow() ? "" : " open"}><summary>Indicators and signals</summary><div class="controls" style="margin-top:0" id="u-ind">${indicatorChipsHtml(ANY_BARS)}</div></details>
     <div class="chart-title" id="u-title">${esc(sym)} · daily</div>
     <div class="chart" id="u-chart" style="min-height:460px"><div class="loading">Loading prices…</div></div>
-    ${riskPanel(sym, row.px, info.fv ?? row.fv, row.cur)}
+    ${riskPanel(sym, row.px, info.fv ?? row.fv, row.cur, row.er)}
     ${dqNote(row.dq)}
     <div id="why-note">${whyNote(row)}</div>
     <div class="grid g2">
@@ -1710,7 +1738,7 @@ async function viewStockUniverse(view, sym, row) {
   bindIndicatorChips(ind, draw);
   $("#u-tiles", view).innerHTML = tiles(px);
   $("#u-title", view).innerHTML = `${esc(sym)} · daily${px.error ? "" : ` · ${esc(px.source)}, loaded in your browser`}${fresh(pxSrc(px))}`;
-  if (px.error) $("#u-chart", view).innerHTML = nightlyChart(sym, row, px.error);
+  if (px.error) $("#u-chart", view).style.minHeight = "0", $("#u-chart", view).innerHTML = nightlyChart(sym, row, px.error);
   else draw();
 }
 

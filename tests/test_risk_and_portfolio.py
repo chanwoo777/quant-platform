@@ -166,3 +166,24 @@ def test_a_half_downloaded_day_is_dropped():
     d.loc[d.index[-1], ("Close", "BB")] = np.nan
     from datetime import datetime, timezone
     assert model_portfolio.final_rows(d, datetime(2026, 6, 1, tzinfo=timezone.utc)).index[-1] == d.index[-2]
+
+
+def test_earnings_dates_use_the_listings_own_day_and_mark_estimates():
+    from quant.universe.sources import earnings_date
+
+    korea = {"earningsTimestampStart": 1801173600, "gmtOffSetMilliseconds": 32400000, "isEarningsDateEstimate": True}  # 28 Jan 2027 22:00 UTC
+    assert earnings_date(korea, now=1.8e9) == "2027-01-29e"
+    assert earnings_date({**korea, "isEarningsDateEstimate": False}, now=1.8e9) == "2027-01-29"
+    assert earnings_date(korea, now=1.9e9) is None and earnings_date({}) is None
+
+
+def test_reporting_soon_lists_the_largest_companies_in_date_order():
+    from quant.web.export import SCREENER_COLS, reporting_soon
+
+    def row(s, cap, er):
+        r = dict.fromkeys(SCREENER_COLS)
+        r.update(s=s, n=s, cap=cap, er=er)
+        return list(r.values())
+
+    rows = [row("A", 5, "2027-01-08"), row("B", 9, "2027-01-05e"), row("C", 1, "2027-01-04"), row("D", 99, "2027-03-01"), row("E", 50, None)]
+    assert [r["s"] for r in reporting_soon(rows, n=2, today="2026-12-28")] == ["B", "A"]

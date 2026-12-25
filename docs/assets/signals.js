@@ -108,11 +108,13 @@
   function stockLink(rows, sym) {  // the Stock page knows the screener's stocks; any other ticker opens the Live chart
     return rows.has(sym) ? routeLink("stock", sym) : `<a href="#/live/${encodeURIComponent(sym)}"><b>${esc(sym)}</b></a>`;
   }
-  function flags(x) {
+  function flags(x, rows) {
     const f = [];
     if (x.penny) f.push(`<span class="badge warn" title="${esc(tr("Under $5 a share: thin trading, wide spreads and big jumps are common"))}">${esc(tr("Penny"))}</span>`);
     if (x.otc) f.push(`<span class="badge warn" title="${esc(tr("Traded over the counter, not on an exchange: fewer disclosure rules, prices can be stale"))}">${esc(tr(x.venue === "OTC" ? "OTC" : "Unlisted"))}</span>`);
     if (x.market === "US" && ok(x.adv) && x.adv < 1e5) f.push(`<span class="badge bad" title="${esc(tr("Under $100K traded a day on average"))}">${esc(tr("Illiquid"))}</span>`);
+    const e = earningsOf(((rows && rows.get(x.s)) || {}).er);
+    if (e && e.days <= 14) f.push(`<span class="badge" title="${esc(tr(`Next earnings report: ${e.day}${e.est ? " (estimated)" : ""}.`))}">${esc(tr(`Reports in ${e.days} days`))}</span>`);
     return f.join(" ");
   }
   /** The site's other label for the same stock, and whether the two agree: one line instead of two that contradict. */
@@ -155,7 +157,7 @@
     const dp = (v) => (!ok(v) ? 2 : v >= 1000 ? 0 : v >= 1 ? 2 : 4), px = (v) => num(v, dp(v));
     const when = (x) => `${esc(x.date)}${x.bars_ago ? ` <span class="muted">${esc(tr(`${x.bars_ago} session(s) ago`))}</span>` : ""}`;
     const head = [{ h: "#", r: 1, f: (x) => String(x.rank) },
-      { h: "Stock", f: (x) => `${stockLink(rows, x.s)} ${flags(x)}` }, { h: "Name", cls: "clip", f: (x) => raw(x.n || "") }];
+      { h: "Stock", f: (x) => `${stockLink(rows, x.s)} ${flags(x, rows)}` }, { h: "Name", cls: "clip", f: (x) => raw(x.n || "") }];
     const riskCol = { h: "Forecast risk", f: (x) => riskChip(x.fv) };
     const tail = compact ? [riskCol] : [riskCol, { h: "Confirmations", f: (x) => (x.grade ? `<span class="badge">${num(x.score, 1)}</span>` : "–") },
       { h: "Past signals here", r: 1, f: (x) => (!x.trades ? "–" : x.trades < MIN_TRADES ? few(x.trades) : `${x.trades} · ${pct(x.win, 0, false)} ${esc(tr("won"))}`) },

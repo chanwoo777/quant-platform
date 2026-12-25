@@ -54,16 +54,25 @@ def save_instruments(frame: pd.DataFrame, asset_class: str, run_started, activat
     return len(rows)
 
 
+def save_earnings(stocks: pd.DataFrame) -> int:
+    """{symbol: next earnings date} for the site, from the same list that names the stocks."""
+    dates = stocks.set_index("symbol").earnings.dropna().to_dict() if "earnings" in stocks else {}
+    if dates:
+        (prices.store_dir() / "earnings.json").write_text(json.dumps(dates), encoding="utf-8")
+    return len(dates)
+
+
 def step_discover() -> str:
     run_started = utcnow()
     stocks = sources.discover_stocks(MIN_CAP_USD)
     n_stocks = save_instruments(stocks, "stock", run_started)
+    n_dates = save_earnings(stocks)
     etfs = sources.discover_us_etfs()
     # ETFs stay active/inactive as decided by the liquidity check in the prices step.
     n_etfs = save_instruments(etfs, "etf", run_started, activate=False)
     crypto = sources.discover_crypto(CRYPTO_TOP)
     n_crypto = save_instruments(crypto, "crypto", run_started)
-    return f"{n_stocks} stocks, {n_etfs} ETFs listed, {n_crypto} coins"
+    return f"{n_stocks} stocks ({n_dates} with an earnings date), {n_etfs} ETFs listed, {n_crypto} coins"
 
 
 def active_symbols(asset_classes=("stock", "etf", "crypto")) -> list[str]:

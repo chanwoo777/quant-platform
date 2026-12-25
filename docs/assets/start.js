@@ -47,7 +47,7 @@
           <p><a class="btn" href="#/markets">Market overview</a></p></section>
       </div>
       ${briefs ? '<div id="t-brief" style="margin-top:34px"></div>' : ""}
-      ${sig ? signalsCard(sig) : ""}
+      <div class="grid g2" style="margin-top:34px">${reportsCard(g.reports)}${sig ? signalsCard(sig) : ""}</div>
       <h2>Your watchlist</h2>
       <div id="t-watch" class="reserve-watch" data-watch-panel="stock"><div class="card wl-panel"><div class="loading small">Loading your watchlist…</div></div></div>
       <h2>Three things to try</h2>
@@ -71,10 +71,20 @@
     const R = Object.values(sig.methods).map((m) => m.results).filter(Boolean);
     if (!R.length) return "";
     const med = R.filter((r) => r.median < 0).length, ahead = R.filter((r) => r.mean > r.index_mean).length;
-    return `<h2>Chart signals, honestly</h2>
+    return `<section><h2 style="margin-top:0">Chart signals, honestly</h2>
       <p class="soft" style="max-width:75ch"><span>${`Of the ${R.length} popular chart methods this site runs, the typical trade lost money after costs in ${med}.`}</span>
         <span>${`On average, ${ahead} of ${R.length} did better than holding the S&P 500 over the same days.`}</span> <span>The page shows the signals beside these results.</span></p>
-      <p><a class="btn" href="#/signals">Signals and results</a></p>`;
+      <p><a class="btn" href="#/signals">Signals and results</a></p></section>`;
+  }
+
+  /** The largest companies reporting earnings in the next two weeks. */
+  function reportsCard(list) {
+    const L = (list || []).filter((r) => earningsOf(r.er));
+    if (!L.length) return "";
+    return `<section><h2 style="margin-top:0">Reporting soon${fresh("scores", "yahoo-prices")}</h2>
+      <p class="soft" style="margin-top:0">The largest companies with an earnings report in the next two weeks. Prices often jump on the day.</p>
+      <ul class="rows">${L.map((r) => { const e = earningsOf(r.er); return `<li><span class="clip"><a href="#/stock/${encodeURIComponent(r.s)}"><b>${esc(r.s)}</b></a> <span class="soft" translate="no">${esc(r.n)}</span></span>
+        <span class="keep">${e.day}${e.est ? ` <span class="muted">${esc(tr("est."))}</span>` : ""} ${ok(r.fv) ? riskChip(r.fv) : ""}</span></li>`; }).join("")}</ul></section>`;
   }
 
   root.START = { view, EXAMPLES };

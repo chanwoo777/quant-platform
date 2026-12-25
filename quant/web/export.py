@@ -171,7 +171,7 @@ def series(values, digits: int = 5) -> list:
 EXTRA_COLS = ("why", "sp")
 SCREENER_COLS = [
     "s", "n", "a", "m", "sec", "sig", "sc", "t", "mo", "v", "q", "r", "an", "co", "r1d", "r1w", "r1m", "r3m", "ytd",
-    "m121", "fpe", "tpe", "pb", "dy", "roe", "cap", "u", "z", "px", "cur", "rsi", "d200", "also", "why", "sp", "dq", "fv",
+    "m121", "fpe", "tpe", "pb", "dy", "roe", "cap", "u", "z", "px", "cur", "rsi", "d200", "also", "why", "sp", "dq", "fv", "er",
 ]
 
 
@@ -224,7 +224,7 @@ def export_global(out: Path, flags: dict[str, list[str]] | None = None) -> dict:
     regimes = load_regimes().reset_index()
     if scores.empty:
         return {"global": 0}
-    risk = forecast_risk()
+    risk, reports = forecast_risk(), earnings_dates()
     cls = {"stock": "s", "etf": "e", "crypto": "c"}
     sector = scores.sector.where(scores.asset_class == "stock", scores.get("category"))
     rows = []
@@ -238,9 +238,10 @@ def export_global(out: Path, flags: dict[str, list[str]] | None = None) -> dict:
             1 if bool(r.unusual) else 0, rnd(r.zscore_1d, 1), sig(r.last_close, 6), r.currency, rnd(r.rsi_14, 0),
             rnd(r.dist_200), None if pd.isna(r.also_listed) else r.also_listed,
             public_reason(r.rationale, r.analysts), _spark(r.sparkline), ",".join((flags or {}).get(r.symbol, [])) or None, risk.get(r.symbol),
+            reports.get(r.symbol),
         ])
     keep = [i for i, c in enumerate(SCREENER_COLS) if c not in EXTRA_COLS]
-    head = {"scored_at": pd.Timestamp(scores.scored_at.max()).isoformat(), "regimes": regimes.to_dict("records"), "fx": usd_rates(scores),
+    head = {"scored_at": pd.Timestamp(scores.scored_at.max()).isoformat(), "regimes": regimes.to_dict("records"), "fx": usd_rates(scores), "reports": reporting_soon(rows),
             "counts": {k: int((scores.asset_class == v).sum()) for k, v in (("s", "stock"), ("e", "etf"), ("c", "crypto"))}}
     size = write(out / "global.json", {**head, "cols": [SCREENER_COLS[i] for i in keep], "rows": [[r[i] for i in keep] for r in rows]})
     size += write(out / "global-extra.json", {"s": [r[0] for r in rows],
@@ -287,6 +288,27 @@ def export_global(out: Path, flags: dict[str, list[str]] | None = None) -> dict:
         shutil.rmtree(out / old, ignore_errors=True)
     sym_size = sum(write(out / "sym" / f"{b}.json", content) for b, content in buckets.items())
     return {"global": size, "sym": sym_size, "symbols": len(rows), "indices": len(indices), "head": head}
+
+
+def earnings_dates(today: str | None = None) -> dict[str, str]:
+    """{symbol: "2027-01-29"} for reports still ahead ("e" on the end: an estimated date), from the nightly stock list."""
+    try:
+        from quant.config import get_settings
+
+        dates = json.loads((get_settings().data_dir / "universe" / "earnings.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    today = today or pd.Timestamp.now("UTC").date().isoformat()
+    return {s: d for s, d in dates.items() if d[:10] >= today}
+
+
+def reporting_soon(rows: list[list], days: int = 14, n: int = 8, today: str | None = None) -> list[dict]:
+    """The largest companies with an earnings report in the next two weeks, soonest first."""
+    first = pd.Timestamp(today) if today else pd.Timestamp.now("UTC").tz_localize(None).normalize()
+    last = (first + pd.Timedelta(days=days)).date().isoformat()
+    s, name, cap, er, fv = (SCREENER_COLS.index(c) for c in ("s", "n", "cap", "er", "fv"))
+    due = sorted((r for r in rows if r[er] and first.date().isoformat() <= r[er][:10] <= last), key=lambda r: -(r[cap] or 0))[:n]
+    return [{"s": r[s], "n": r[name], "er": r[er], "fv": r[fv]} for r in sorted(due, key=lambda r: r[er][:10])]
 
 
 def forecast_risk() -> dict[str, float]:

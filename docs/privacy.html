@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://data-api.binance.vision wss://data-stream.binance.vision https://ts-api.cnbc.com https://quote.cnbc.com https://finnhub.io wss://ws.finnhub.io; manifest-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://data-api.binance.vision wss://data-stream.binance.vision https://ts-api.cnbc.com https://quote.cnbc.com https://finnhub.io wss://ws.finnhub.io; manifest-src 'self'; worker-src 'none'; frame-src https://www.tradingview-widget.com; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Privacy and data sources · Free Quant Platform</title>
 <meta name="description" content="What the Free Quant Platform website stores in your browser, which services your browser contacts, and where every number on the site comes from.">
@@ -98,7 +98,7 @@
   <p class="caption">The same button is at the bottom of every dashboard page ("Clear my saved data"). Your browser's own "clear site data" setting
     removes everything too.</p>
 
-  <p>Stock pages also have a link that opens the same symbol on TradingView in a new tab. Nothing is sent there unless you click it.</p>
+  <p>When a stock's prices do not load, the page offers a link to TradingView and a button that shows TradingView's own chart in a frame. Nothing is sent there unless you click one of them.</p>
   <h3 style="margin-top:22px">Your Finnhub key</h3>
   <p>The optional Finnhub key is a password-like credential for your own free Finnhub account. It is kept only in this browser and sent only to
     finnhub.io, never to this project or to GitHub. Unless you tick "Remember on this device", it is forgotten when you close the tab; don't tick
@@ -119,6 +119,8 @@
         the Live page and price alerts (every 15 s while you have an armed alert), the Portfolio page (every minute while it's open, with the
         exchange rates for your holdings' currencies)</td>
         <td>The symbols you view. <a href="https://www.versantprivacy.com/privacy" target="_blank" rel="noopener noreferrer">CNBC (Versant) privacy</a></td></tr>
+      <tr><td>TradingView (tradingview-widget.com)</td><td>Only if you click "Show TradingView's chart here"</td>
+        <td>The symbol you view; its frame may set its own cookies. <a href="https://www.tradingview.com/privacy-policy/" target="_blank" rel="noopener noreferrer">TradingView privacy policy</a></td></tr>
       <tr><td>Finnhub (finnhub.io, ws.finnhub.io)</td><td>Only if you saved a key</td>
         <td>Your key and the symbols you request. <a href="https://finnhub.io/privacy-policy" target="_blank" rel="noopener noreferrer">Finnhub privacy policy</a></td></tr>
       <tr><td>Sites you click through to</td><td>Only when you open a link (news, SEC filings, DART reports, papers)</td><td>Whatever that site collects</td></tr>

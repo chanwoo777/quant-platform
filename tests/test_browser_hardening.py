@@ -15,7 +15,8 @@ def test_every_page_has_the_same_strict_csp_and_referrer_policy():
     csp = policies["index.html"][0]
     assert len({v[0] for v in policies.values()}) == 1
     directives = dict(d.strip().split(" ", 1) if " " in d.strip() else (d.strip(), "") for d in csp.split(";"))
-    assert directives["default-src"] == "'self'" and directives["object-src"] == "'none'" and directives["frame-src"] == "'none'"
+    assert directives["default-src"] == "'self'" and directives["object-src"] == "'none'"
+    assert directives["frame-src"] == "https://www.tradingview-widget.com"  # one framed page, loaded only on a click
     assert directives["script-src"] == "'self' https://cdn.jsdelivr.net"  # no 'unsafe-inline', no 'unsafe-eval'
     assert "unsafe-eval" not in csp and "*" not in csp
     assert set(directives["connect-src"].split()) == {"'self'", "https://data-api.binance.vision", "wss://data-stream.binance.vision",

@@ -82,7 +82,7 @@ def test_translation_engine(tmp_path):
 
 
 def test_the_korean_font_has_every_letter_the_interface_uses():
-    """docs/assets/fonts/qp-hangul.woff2 is a subset; hangul_in_font.txt lists its letters (written when it is rebuilt)."""
+    """The two Pretendard subsets in docs/assets/fonts hold the letters in use and the other common ones; hangul_in_font.txt lists both."""
     have = set((Path(__file__).parent / "hangul_in_font.txt").read_text(encoding="utf-8"))
     text = "".join(p.read_text(encoding="utf-8") for p in [*ASSETS.glob("*.js"), *DOCS.glob("*.html")])
     assert not {c for c in text if "가" <= c <= "힣"} - have

@@ -345,7 +345,7 @@
       bars = await FEEDS.history(r, iv);
     } catch (e) {
       const msg = e.throttled ? "CNBC is throttling requests right now; try again in a minute." : publicError(e.message);
-      $("#pc-chart").innerHTML = `${errorBox(msg, () => view(el, r.sym))}${r.row ? `<br><a href="#/stock/${encodeURIComponent(r.sym)}">The stock page</a> still has its scores and returns.` : ""}</div>`;
+      $("#pc-chart").innerHTML = `${errorBox(msg, () => view(el, r.sym))}${r.row ? `<br><a href="#/stock/${encodeURIComponent(r.sym)}">The stock page</a> still has its scores and returns.` : ""}<p style="margin:12px 0 0">${tvButton(r.sym)}</p></div>`;
       setStatus("err", msg);
       $("#pc-fresh").innerHTML = fresh({ provider: r.feed === "binance" ? "Binance" : "CNBC", label: "Live chart", error: msg });
       renderAlerts($("#pc-alerts", el), r.sym);

@@ -150,6 +150,16 @@ def _rating(text) -> tuple[float | None, str | None]:
         return None, label.strip()
 
 
+def earnings_date(q: dict, now: float | None = None) -> str | None:
+    """The next earnings report in the listing's own time zone, "2027-01-29", with an "e" on the end while the date is an
+    estimate. None when Yahoo has no date in the future."""
+    ts = q.get("earningsTimestampStart") or q.get("earningsTimestamp")
+    if not isinstance(ts, (int, float)) or ts < (now or time.time()) - 86400:
+        return None
+    day = pd.Timestamp(ts + (q.get("gmtOffSetMilliseconds") or 0) / 1000, unit="s").date().isoformat()
+    return day + ("e" if q.get("isEarningsDateEstimate", True) else "")
+
+
 def stock_rows(quotes: list[dict], fx: dict[str, float], min_cap_usd: float) -> pd.DataFrame:
     """Screener quotes -> instrument rows, dropping secondary venues and cross-listings."""
     recs = []
@@ -169,7 +179,7 @@ def stock_rows(quotes: list[dict], fx: dict[str, float], min_cap_usd: float) -> 
             "fifty_two_week_change": q.get("fiftyTwoWeekChangePercent"),
             "dividend_yield": q.get("dividendYield"), "pe_current_year": q.get("priceEpsCurrentYear"),
             "analyst_rating": rating, "analyst_label": label,
-            "_adv_usd": to_usd(adv, cur, fx) or 0.0,
+            "earnings": earnings_date(q), "_adv_usd": to_usd(adv, cur, fx) or 0.0,
         })
     df = pd.DataFrame(recs)
     if df.empty:
