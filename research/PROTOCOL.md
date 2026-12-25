@@ -1,6 +1,6 @@
 # Risk model and allocation study: rules fixed before the results
 
-Written 26 December 2026, 00:25 KST, before any model below was run on this data.
+Written 26 December 2026, committed 00:04 KST (an earlier copy said 00:25, a wrong guess), before any model below was run on this data.
 
 ## Question
 Does a newer model (Chronos-3, a pretrained time-series model released in December 2026) forecast risk better than
@@ -43,3 +43,7 @@ log-HAR alone in that clean stretch, it is not adopted.
 ## Amendment 2 (written before any result was seen)
 All models are scored on the same dates, every fifth session, because Chronos-3 is too slow on a laptop for every day.
 The bias correction uses the last 52 settled forecasts of each asset (about a year), at least 12.
+
+## Amendment 3 (written before any result was seen)
+Equal weight with the same trend rule is added as a method, so the trend rule's effect can be seen on its own. That makes
+19 methods: 2 benchmarks, equal weight with trend, and 4 risk-based methods x 2 risk sources x with or without trend.
