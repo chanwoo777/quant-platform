@@ -187,3 +187,15 @@ def test_reporting_soon_lists_the_largest_companies_in_date_order():
 
     rows = [row("A", 5, "2027-01-08"), row("B", 9, "2027-01-05e"), row("C", 1, "2027-01-04"), row("D", 99, "2027-03-01"), row("E", 50, None)]
     assert [r["s"] for r in reporting_soon(rows, n=2, today="2026-12-28")] == ["B", "A"]
+
+
+def test_the_studys_rule_drops_a_newer_model_that_fails_a_later_period():
+    from research.finish import choose_forecast
+
+    def scores(**q):
+        return pd.DataFrame([{"horizon": 21, "period": p, "model": m, "qlike": x} for m, v in q.items() for p, x in zip(("development", "hold-out", "clean"), v)])
+
+    old = {"log-HAR": (0.30, 0.30, 0.30), "avg21": (0.40, 0.29, 0.29)}
+    assert choose_forecast(scores(**old, **{"HAR+chronos3": (0.29, 0.29, 0.29)})) == ("HAR+chronos3", "HAR+chronos3")
+    assert choose_forecast(scores(**old, **{"HAR+chronos3": (0.29, 0.29, 0.31)})) == ("HAR+chronos3", "log-HAR")
+    assert choose_forecast(scores(**old, chronos3=(0.31, 0.20, 0.20))) == ("log-HAR", "log-HAR")
