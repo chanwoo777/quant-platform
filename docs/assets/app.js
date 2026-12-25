@@ -5,7 +5,7 @@
  * #/financials/<ticker>, #/compare/<A,B,C>, #/quantum/<section>, #/live/<symbol> (#/bot, the retired paper bot,
  * redirects to #/global). Pretty paths (/stock/AAPL) redirect via 404.html.
  */
-/* exported basketHtml, bindBasket, basketPrices, sameSet */  // used by quantum.js and research.js
+/* exported basketHtml, bindBasket, basketPrices, sameSet, riskKey, drawBrief */  // used by quantum.js, research.js, risk.js and start.js
 "use strict";
 
 // --- data -----------------------------------------------------------------------------------------

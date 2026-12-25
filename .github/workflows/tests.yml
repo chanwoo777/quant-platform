@@ -46,15 +46,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r ci-requirements.txt -r requirements-quantum.txt -c requirements-lock.txt
 
-      - name: Audit Python dependencies (pip-audit)
-        # Known vulnerabilities (PyPI advisory database / OSV) in every pinned package, including the ones only the
-        # nightly and refresh jobs install (torch, transformers), and in what is installed above. The website has no
-        # npm dependencies: its two browser libraries are pinned jsDelivr URLs with Subresource Integrity.
-        run: |
-          pip install pip-audit==2.9.0
-          pip-audit --progress-spinner off --no-deps --disable-pip -r requirements-lock.txt
-          pip-audit --progress-spinner off
-
       - name: Calculation tests, with coverage
         # Every financial calculation against hand-checked values (tests/test_calculations.py) and
         # numpy/scipy references. The same files gate quant/web/publish.py, so the site can't be
@@ -72,6 +63,17 @@ jobs:
 
       - name: Run tests
         run: python -m pytest -q -p no:cacheprovider
+
+      - name: Audit Python dependencies (pip-audit)
+        # Last, so a warning nobody has fixed yet still fails the job but no longer hides the test results.
+        if: ${{ !cancelled() }}
+        # Known vulnerabilities (PyPI advisory database / OSV) in every pinned package, including the ones only the
+        # nightly and refresh jobs install (torch, transformers), and in what is installed above. The website has no
+        # npm dependencies: its two browser libraries are pinned jsDelivr URLs with Subresource Integrity.
+        run: |
+          pip install pip-audit==2.9.0
+          pip-audit --progress-spinner off --no-deps --disable-pip -r requirements-lock.txt
+          pip-audit --progress-spinner off
 
   secrets:
     # gitleaks over the full history, so a key committed and then deleted is still caught. The binary is
