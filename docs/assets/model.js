@@ -92,9 +92,11 @@
         <div class="control"><label for="m-dial">Hold the forecast swing to: <b id="m-dial-v"></b></label><input id="m-dial" type="range" min="2" max="21" step="1" value="${M.dial}"></div>
       </div>
       <p class="soft" style="max-width:75ch" id="m-what"></p>
-      <div class="grid g2"><div class="panel"><div class="weights" id="m-bars"></div>
+      <div class="grid g2" style="align-items:start"><div class="panel"><div class="weights" id="m-bars"></div>
           <ul class="depth-key"><li><i style="background:var(--text)"></i><span>share of the money</span></li><li><i style="background:var(--d3)"></i><span>share of the risk</span></li></ul></div>
         <div><div id="m-risk"></div><div id="m-table"></div></div></div>
+
+      <div id="m-dialtest"></div>
 
       <h2>How all three did</h2>
       <div class="chart-title">${`Growth of 100 since ${dev[0]} (log scale); the shaded years were used to choose the rule`}</div><div class="chart" id="m-growth" style="min-height:380px"></div>
@@ -132,7 +134,19 @@
       $("#m-table", el).innerHTML = table([{ h: "Fund", f: (r) => `<b>${esc(r.s)}</b> <span class="soft">${esc(fundName(r.s))}</span>` }, { h: "Amount", r: 1, f: (r) => num(amount * r.w, 0) },
         { h: "Forecast risk", r: 1, f: (r) => (ok(risk[r.s]) ? riskChip(risk[r.s], false) : "–") }], rows, { cards: true });
       fan(key);
+      dialTest(P.method);
     };
+    /** What the limit really did in the test years, for the portfolio on show (research/PROTOCOL.md, part 3). */
+    function dialTest(method) {
+      const T = (d.study.dial || []).filter((x) => x.period === "hold-out" && x.mix === method), t = T.find((x) => x.limit === 0.08), at = $("#m-dialtest", el);
+      if (!t) { at.innerHTML = d.study.dial ? `<p class="soft">The limit was tested on 60/40 and equal weight only.</p>` : ""; return; }
+      at.innerHTML = `<h3 style="margin-top:28px">Does the limit work?</h3>
+        <p style="max-width:75ch"><span>${`It holds the risk. With a limit of 8%, this portfolio really swung ${pct(t.model.vol, 1, false)} a year from ${hold[0]} to ${hold[1]}, against ${pct(t.none.vol, 1, false)} without one, and its deepest fall was ${pct(Math.abs(t.model.max_dd), 0, false)} instead of ${pct(Math.abs(t.none.max_dd), 0, false)}.`}</span>
+          <span>${t.model.sharpe < t.fixed.sharpe ? `It did not earn more. Leaving a fixed ${pct(t.share, 0, false)} in the portfolio the whole time returned ${pct(t.fixed.cagr, 1, false)} a year, and moving with the forecast returned ${pct(t.model.cagr, 1, false)}.` : `Moving with the forecast returned ${pct(t.model.cagr, 1, false)} a year; leaving a fixed ${pct(t.share, 0, false)} in the portfolio returned ${pct(t.fixed.cagr, 1, false)}.`}</span></p>
+        ${table([{ h: "Limit", f: (x) => `<b>${pct(x.limit, 0, false)}</b>` }, { h: "Real swing", r: 1, f: (x) => `<b>${pct(x.model.vol, 1, false)}</b>` }, { h: "Quarters far above the limit", r: 1, f: (x) => `${x.over.model} / ${x.quarters}` },
+          { h: "Deepest fall", r: 1, f: (x) => signed(x.model.max_dd, 0) }, { h: "Return a year", r: 1, f: (x) => signed(x.model.cagr, 1) }, { h: "Return with a fixed share", r: 1, f: (x) => signed(x.fixed.cagr, 1) }], T, { cards: true })}
+        <p class="caption">${`Far above means more than 25% over the limit. Without a limit, ${t.over.none} of ${t.quarters} quarters were far above 8%. These years were not unseen any more, so this checks the tool and picks nothing.`}</p>`;
+    }
 
     const g = d.growth, c = pal(), split = A.holdout[0];
     const shade = [{ type: "rect", xref: "x", yref: "paper", x0: g.dates[0], x1: split, y0: 0, y1: 1, fillcolor: c.muted, opacity: 0.1, line: { width: 0 }, layer: "below" }];

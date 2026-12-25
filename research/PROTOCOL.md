@@ -137,3 +137,21 @@ The years are not unseen any more, so this is a check of a mechanism, not a sear
 - **Question 1, does it hold?** Real swing over the whole period and by calendar quarter, against the limit.
 - **Question 2, does timing help?** Sharpe ratio and deepest fall against the fixed share, with the block-bootstrap range.
 - **Reported for** July 2008 to 2017 and 2018 to 2026 separately. The page will say what is found, including if a fixed share does as well.
+
+## Part 3, the results (26 December 2026)
+Test years 2018 to 2026; the fixed share is the dial's own average share. Gap: Sharpe of the dial minus the fixed share, 95% range.
+
+| Portfolio | Limit | Real swing, dial | Swing, fixed share | Quarters over 1.25x the limit (dial / none, of 36) | Return: dial / fixed | Deepest fall: dial / fixed | Gap |
+|---|---|---|---|---|---|---|---|
+| 60/40 | 6% | 6.2% | 7.0% | 6 / 27 | 4.9% / 6.6% | -12% / -13% | -0.19 (-0.42 to 0.03) |
+| 60/40 | 8% | 7.9% | 8.8% | 6 / 12 | 5.9% / 7.6% | -15% / -17% | -0.13 (-0.33 to 0.05) |
+| 60/40 | 10% | 9.1% | 10.0% | 4 / 9 | 6.7% / 8.2% | -18% / -19% | -0.10 (-0.25 to 0.04) |
+| Equal weight | 6% | 6.0% | 6.7% | 4 / 21 | 3.7% / 5.1% | -13% / -14% | -0.18 (-0.36 to -0.01) |
+| Equal weight | 8% | 7.7% | 8.3% | 2 / 8 | 4.1% / 5.6% | -16% / -17% | -0.16 (-0.31 to -0.03) |
+| Equal weight | 10% | 9.0% | 9.3% | 2 / 6 | 4.6% / 5.9% | -19% / -19% | -0.13 (-0.25 to -0.03) |
+
+- **It holds:** real swings landed between 1 point under and 0.2 points over the limit. The one-month average, used instead of the
+  model, ran 0.4 to 0.7 points higher at the 6% and 8% limits.
+- **Timing did not pay in these years:** the fixed share had the better Sharpe ratio every time, clearly so for equal weight. In 2008
+  to 2017 the order was the other way round, by amounts that could be luck.
+- **What the page says:** the dial controls risk, and is not a way to earn more.
