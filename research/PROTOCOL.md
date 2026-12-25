@@ -258,3 +258,5 @@ holds about 330 sessions of roughly 14,000 stocks, enough to check the formula o
 - **What the site then does, fixed now:** a group whose range held 85% to 95% is called tested. A group outside that gets its real figure and a warning beside
   the range on its stock pages. The formula itself is not refitted to this period.
 - **Limits known before running:** one stretch of a few months, so all stocks share the same market weather; companies delisted since are missing.
+- **Added before running (the screener records no size below about $1 billion):** US stocks missing from the screener form their own group, "US, size not recorded"
+  (mostly small companies), and US preferred shares (tickers with `-P`) form another. Size is today's, so a stock that fell a lot counts as smaller than it was.
