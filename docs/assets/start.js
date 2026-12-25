@@ -38,10 +38,11 @@
       </section>
       ${F.length ? `<div id="t-bed" style="margin-top:14px"></div>` : ""}
       <div class="grid g2" style="margin-top:34px">
-        ${model ? `<section><h2 style="margin-top:0">Model portfolio${fresh({ provider: "Nightly model", label: "Model portfolio", asOf: model.as_of, expect: 1 })}</h2>
-          <p class="soft" style="margin-top:0">A rule chosen on 2008 to 2017 and then tested on the years after, not a recommendation.</p>
-          <ul class="rows">${model.funds.concat(model.cash > 0.001 ? [{ s: "BIL", w: model.cash }] : []).filter((f) => f.w > 0.001).sort((a, b) => b.w - a.w).slice(0, 5).map((f) => `<li><span><b>${esc(f.s)}</b> <span class="soft">${esc(window.RISK.name(f.s))}</span></span><b class="num">${pct(f.w, 0, false)}</b></li>`).join("")}</ul>
-          <p><a class="btn" href="#/model">See all weights and test results</a></p></section>` : ""}
+        ${model && model.portfolios ? `<section><h2 style="margin-top:0">Portfolio lab${fresh({ provider: "Nightly model", label: "Portfolio lab", asOf: model.as_of, expect: 1 })}</h2>
+          <p class="soft" style="margin-top:0">${`${model.study.allocation.tried} ways to share money between twelve funds, tested on 2018 to 2026. Simple beat clever.`}</p>
+          <ul class="rows">${[["mix", "60/40"], ["equal", "Equal weight"], ["model", "The tested rule"]].map(([k, l]) => { const P = model.portfolios[k], r = model.study.allocation.rows.find((x) => x.method === P.method);
+            return `<li><b>${esc(tr(l))}</b><span><span>swing now</span> ${riskChip(P.vol, false)} <span>return a year</span> ${signed(r.hold.cagr, 1)}</span></li>`; }).join("")}</ul>
+          <p><a class="btn" href="#/model">Look inside each portfolio</a></p></section>` : ""}
         <section><h2 style="margin-top:0">Market regimes ${mq("regimes-global")}${fresh("scores", "yahoo-prices")}</h2>
           <ul class="rows">${g.regimes.slice(0, 8).map((r) => `<li><b>${esc(r.market)}</b><span><span class="badge ${{ Bull: "good", Bear: "bad", Sideways: "warn" }[r.trend] || ""}">${esc(r.trend)}</span> <span>1 month</span> ${signed(r.ret_1m, 1)}</span></li>`).join("")}</ul>
           <p><a class="btn" href="#/markets">Market overview</a></p></section>

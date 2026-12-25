@@ -94,7 +94,7 @@ const icon = (name, solid) => `<svg class="ico" viewBox="0 0 24 24" fill="${soli
 
 // --- forecast risk: one scale for the whole site (quant/universe/risk.py) ----------------------------
 const RISK_WORDS = ["Very low", "Low", "Medium", "High", "Very high"], RISK_EDGES = [0.1, 0.2, 0.3, 0.5];
-const riskBand = (v) => (ok(v) ? 1 + RISK_EDGES.filter((e) => v >= e).length : null);
+const riskBand = (v) => (ok(v) ? 1 + RISK_EDGES.filter((e) => Math.round(v * 100) / 100 >= e).length : null);  // by the whole percent shown
 /** The forecast swing a year as a depth chip: "High 35%". */
 const riskChip = (v, words = true) => (ok(v) ? `<span class="depth b${riskBand(v)}" title="${esc(tr("Forecast price swing a year (one standard deviation). It says how far a price may move, not which way."))}">${words ? `<span>${RISK_WORDS[riskBand(v) - 1]}</span> ` : ""}<span>${pct(v, 0, false)}</span></span>` : "–");
 const riskKey = () => `<ul class="depth-key">${RISK_WORDS.map((w, i) => `<li><i style="background:var(--d${i + 1})"></i><span>${w}</span> <span>${i === 0 ? "under 10%" : i === 4 ? "50% or more" : `${[10, 20, 30][i - 1]}–${[20, 30, 50][i - 1]}%`}</span></li>`).join("")}</ul>`;
@@ -2068,7 +2068,7 @@ const ROUTES = { global: viewGlobal, markets: viewMarkets, stock: viewStock, fin
   compare: async (view, arg) => { await need("research"); return viewCompare(view, arg); },
   start: async (view, arg) => { await need("risk", "start"); return window.START.view(view, arg); },
   signals: async (view, arg) => { await need("signals"); return window.SIGNALS.view(view, arg); },
-  model: async (view, arg) => { await need("risk", "model"); return window.MODEL.view(view, arg); },
+  model: async (view, arg) => { await need("risk", "evidence", "model"); return window.MODEL.view(view, arg); },
   "case-study": async (view, arg) => { await need("risk", "evidence"); return window.EVIDENCE.view(view, arg); },
   methodology: async (view, arg) => { await need("methodology"); return window.METHOD.view(view, arg); },
   status: async (view, arg) => { await need("trust"); return window.TRUST.status(view, arg); },
@@ -2083,9 +2083,9 @@ const MOVED = { bot: "#/global", privacy: "privacy.html" };  // retired routes: 
 // Each page's title and description (quant/web/export.py writes the same ones into the static entry pages
 // /global/, /markets/, ... that search engines index). {sym} is the ticker or tickers in the address.
 const ROUTE_META = {
-  start: ["Today", "Tonight's risk forecast for 12 broad funds, the model portfolio, market regimes, and search across 11,000 stocks, ETFs and coins."],
+  start: ["Today", "Tonight's risk forecast for 12 broad funds, the portfolio lab, market regimes, and search across 11,000 stocks, ETFs and coins."],
   signals: ["Chart signals", "Tonight's chart signals from seven popular methods, with each method's real results after costs beside the market."],
-  model: ["Model portfolio", "Twelve broad funds weighted by a rule chosen on 2008 to 2017 data and tested on the years after, beside equal weight and 60/40."],
+  model: ["Portfolio lab", "19 ways to share money between twelve broad funds, tested on years they had not seen, with the weights and forecast risk of 60/40, equal weight and the tested rule."],
   "case-study": ["Case study", "A forecasting and allocation test with rules fixed in advance: what was tried, what failed and what the site uses."],
   global: ["Global stock screener", "Screen about 11,000 stocks, ETFs and coins in 21 markets by trend, momentum, value, quality and forecast risk."],
   markets: ["Market overview", "The market regime, risk score and stance, the S&P 500 shaded by regime, FRED economic indicators and breaking news."],

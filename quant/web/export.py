@@ -655,9 +655,9 @@ SITE_URL = "https://chanwoo777.github.io/quant-platform/"
 # of index.html with their own title, description and canonical URL, and the app reads the route from the
 # path. The same titles are in docs/assets/app.js (ROUTE_META), set when the visitor moves between pages.
 SEO_PAGES = {
-    "start": ("Today", "Tonight's risk forecast for 12 broad funds, the model portfolio, market regimes, and search across 11,000 stocks, ETFs and coins."),
+    "start": ("Today", "Tonight's risk forecast for 12 broad funds, the portfolio lab, market regimes, and search across 11,000 stocks, ETFs and coins."),
     "signals": ("Chart signals", "Tonight's chart signals from seven popular methods, with each method's real results after costs beside the market."),
-    "model": ("Model portfolio", "Twelve broad funds weighted by a rule chosen on 2008 to 2017 data and tested on the years after, beside equal weight and 60/40."),
+    "model": ("Portfolio lab", "19 ways to share money between twelve broad funds, tested on years they had not seen, with the weights and forecast risk of 60/40, equal weight and the tested rule."),
     "case-study": ("Case study", "A forecasting and allocation test with rules fixed in advance: what was tried, what failed and what the site uses."),
     "global": ("Global stock screener", "Screen about 11,000 stocks, ETFs and coins in 21 markets by trend, momentum, value, quality and forecast risk."),
     "markets": ("Market overview", "The market regime, risk score and stance, the S&P 500 shaded by regime, FRED economic indicators and breaking news."),

@@ -81,3 +81,43 @@ of hierarchical risk parity on trailing risk with the trend rule (1.01) and equa
 A flaw found here: the first forecasts exist from 24 September 2008, so the eight forecast-based methods earn nothing for the
 first three months of the development period and miss part of that crisis. That flatters them in development. The chosen method does not use the
 forecast, and the later years are not affected.
+
+## Part 2, the hold-out (run once, 26 December 2026)
+Test years: 2018-01-01 to 2026-12-24. The chosen rule came **19 of 19**.
+
+| Place | Method | Sharpe 2008-2017 | Sharpe 2018-2026 | Return a year | Swing | Deepest fall |
+|---|---|---|---|---|---|---|
+| 1 | 60/40 | 0.78 | 0.58 | 8.8% | 11.3% | -21% |
+| 2 | Equal weight | 0.50 | 0.39 | 6.1% | 10.0% | -21% |
+| 3 | Equal weight + trend | 0.56 | 0.34 | 4.5% | 6.0% | -10% |
+| 4 | Inverse volatility (trailing) | 0.74 | 0.24 | 4.1% | 7.6% | -20% |
+| 5 | Inverse volatility (forecast) | 0.84 | 0.22 | 4.0% | 7.5% | -20% |
+| 6 | Equal risk (trailing) | 0.80 | 0.18 | 3.6% | 7.3% | -20% |
+| 7 | Equal risk (forecast) | 0.90 | 0.17 | 3.6% | 7.2% | -20% |
+| 8 | Inverse volatility (forecast) + trend | 0.85 | 0.16 | 3.3% | 4.7% | -9% |
+| 9 | Inverse volatility (trailing) + trend | 0.86 | 0.16 | 3.3% | 4.8% | -10% |
+| 10 | Equal risk (forecast) + trend | 0.82 | 0.15 | 3.2% | 4.6% | -8% |
+| 11 | Equal risk (trailing) + trend | 0.84 | 0.15 | 3.2% | 4.7% | -8% |
+| 12 | HRP (trailing) | 0.76 | 0.05 | 2.7% | 6.2% | -19% |
+| 13 | HRP (forecast) | 0.85 | 0.04 | 2.6% | 6.2% | -19% |
+| 14 | HRP (forecast) + trend | 0.86 | 0.02 | 2.6% | 4.2% | -11% |
+| 15 | HRP (trailing) + trend | 1.01 | -0.01 | 2.5% | 4.2% | -11% |
+| 16 | Minimum variance (forecast) | 0.83 | -0.08 | 2.0% | 5.3% | -18% |
+| 17 | Minimum variance (trailing) | 0.72 | -0.11 | 1.9% | 5.3% | -18% |
+| 18 | Minimum variance (forecast) + trend | 0.90 | -0.11 | 2.1% | 3.6% | -10% |
+| 19 | Minimum variance (trailing) + trend | 1.06 | -0.15 | 2.0% | 3.6% | -10% |
+
+- Sharpe of the chosen rule minus equal weight: -0.53 (95% range -1.03 to -0.01); minus 60/40: -0.72 (95% range -1.26 to -0.16).
+- Treasury bills returned 2.6% a year over the same dates, more than the rule.
+- **Why:** on average it held 63% bonds, 32% Treasury bills and 2% shares. Falling rates made that a good place to be before 2018;
+  rising rates made it a poor one after. In 2022 it did lose less: -1.7% against -16.6% for 60/40.
+- The volatility forecast hardly changed the portfolios: pairs of rules that differ only in the risk source did about the same.
+- 60/40 coming first is a result seen afterwards, not a finding: the period was unusually good for US shares.
+
+## Amendment 5 (written after the results were seen)
+- The protocol said the winning rule becomes the platform's model portfolio. It failed, so the site does not present it as one.
+  The page is a "Portfolio lab" that shows the rule, equal weight and 60/40 side by side, with the failure stated first, and
+  records all three forward from here. 60/40 is listed first because nothing tested beat it, which is hindsight.
+- Disclosure: `short_history.py`, which checks the one-year version of log-HAR used on stock pages, had already been run on 60
+  stocks after 2018 before Part 1 was scored. It compared log-HAR with simple averages only, never with Chronos-3, and the
+  choice in Part 1 was made from development years alone by the written rule, so it did not change the decision.

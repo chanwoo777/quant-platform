@@ -1,0 +1,736 @@
+{
+ "decided": "2026-12-26",
+ "volatility": {
+  "chosen": "log-HAR",
+  "dev_best": "log-HAR",
+  "rows": [
+   {
+    "horizon": 5,
+    "period": "development",
+    "model": "avg21",
+    "qlike": 0.35349,
+    "n": 35620,
+    "dm_vs_har": 5.08544,
+    "wins_vs_har": 0.01124
+   },
+   {
+    "horizon": 5,
+    "period": "development",
+    "model": "avg63",
+    "qlike": 0.38629,
+    "n": 35620,
+    "dm_vs_har": 3.14669,
+    "wins_vs_har": 0.0
+   },
+   {
+    "horizon": 5,
+    "period": "development",
+    "model": "ewma94",
+    "qlike": 0.34004,
+    "n": 35620,
+    "dm_vs_har": 3.55294,
+    "wins_vs_har": 0.04494
+   },
+   {
+    "horizon": 5,
+    "period": "development",
+    "model": "log-HAR",
+    "qlike": 0.3001,
+    "n": 35620,
+    "dm_vs_har": null,
+    "wins_vs_har": null
+   },
+   {
+    "horizon": 5,
+    "period": "development",
+    "model": "chronos3",
+    "qlike": 0.30197,
+    "n": 35620,
+    "dm_vs_har": 0.26909,
+    "wins_vs_har": 0.41573
+   },
+   {
+    "horizon": 5,
+    "period": "development",
+    "model": "HAR+chronos3",
+    "qlike": 0.29633,
+    "n": 35620,
+    "dm_vs_har": -1.24688,
+    "wins_vs_har": 0.66292
+   },
+   {
+    "horizon": 5,
+    "period": "hold-out",
+    "model": "avg21",
+    "qlike": 0.32888,
+    "n": 40139,
+    "dm_vs_har": 6.84764,
+    "wins_vs_har": 0.01124
+   },
+   {
+    "horizon": 5,
+    "period": "hold-out",
+    "model": "avg63",
+    "qlike": 0.38882,
+    "n": 40139,
+    "dm_vs_har": 2.81343,
+    "wins_vs_har": 0.0
+   },
+   {
+    "horizon": 5,
+    "period": "hold-out",
+    "model": "ewma94",
+    "qlike": 0.31429,
+    "n": 40139,
+    "dm_vs_har": 5.682,
+    "wins_vs_har": 0.01124
+   },
+   {
+    "horizon": 5,
+    "period": "hold-out",
+    "model": "log-HAR",
+    "qlike": 0.27684,
+    "n": 40139,
+    "dm_vs_har": null,
+    "wins_vs_har": null
+   },
+   {
+    "horizon": 5,
+    "period": "hold-out",
+    "model": "chronos3",
+    "qlike": 0.25952,
+    "n": 40139,
+    "dm_vs_har": -1.43231,
+    "wins_vs_har": 0.93258
+   },
+   {
+    "horizon": 5,
+    "period": "hold-out",
+    "model": "HAR+chronos3",
+    "qlike": 0.26107,
+    "n": 40139,
+    "dm_vs_har": -1.93555,
+    "wins_vs_har": 0.98876
+   },
+   {
+    "horizon": 5,
+    "period": "clean",
+    "model": "avg21",
+    "qlike": 0.32004,
+    "n": 8633,
+    "dm_vs_har": 2.22276,
+    "wins_vs_har": 0.1573
+   },
+   {
+    "horizon": 5,
+    "period": "clean",
+    "model": "avg63",
+    "qlike": 0.34776,
+    "n": 8633,
+    "dm_vs_har": 2.57402,
+    "wins_vs_har": 0.10112
+   },
+   {
+    "horizon": 5,
+    "period": "clean",
+    "model": "ewma94",
+    "qlike": 0.31888,
+    "n": 8633,
+    "dm_vs_har": 3.02639,
+    "wins_vs_har": 0.14607
+   },
+   {
+    "horizon": 5,
+    "period": "clean",
+    "model": "log-HAR",
+    "qlike": 0.29181,
+    "n": 8633,
+    "dm_vs_har": null,
+    "wins_vs_har": null
+   },
+   {
+    "horizon": 5,
+    "period": "clean",
+    "model": "chronos3",
+    "qlike": 0.28432,
+    "n": 8633,
+    "dm_vs_har": -1.26601,
+    "wins_vs_har": 0.61798
+   },
+   {
+    "horizon": 5,
+    "period": "clean",
+    "model": "HAR+chronos3",
+    "qlike": 0.28323,
+    "n": 8633,
+    "dm_vs_har": -3.08424,
+    "wins_vs_har": 0.80899
+   },
+   {
+    "horizon": 21,
+    "period": "development",
+    "model": "avg21",
+    "qlike": 0.32974,
+    "n": 35616,
+    "dm_vs_har": 3.23866,
+    "wins_vs_har": 0.04494
+   },
+   {
+    "horizon": 21,
+    "period": "development",
+    "model": "avg63",
+    "qlike": 0.33601,
+    "n": 35616,
+    "dm_vs_har": 4.40707,
+    "wins_vs_har": 0.0
+   },
+   {
+    "horizon": 21,
+    "period": "development",
+    "model": "ewma94",
+    "qlike": 0.3144,
+    "n": 35616,
+    "dm_vs_har": 3.33763,
+    "wins_vs_har": 0.04494
+   },
+   {
+    "horizon": 21,
+    "period": "development",
+    "model": "log-HAR",
+    "qlike": 0.27762,
+    "n": 35616,
+    "dm_vs_har": null,
+    "wins_vs_har": null
+   },
+   {
+    "horizon": 21,
+    "period": "development",
+    "model": "chronos3",
+    "qlike": 0.2906,
+    "n": 35616,
+    "dm_vs_har": 1.22977,
+    "wins_vs_har": 0.2809
+   },
+   {
+    "horizon": 21,
+    "period": "development",
+    "model": "HAR+chronos3",
+    "qlike": 0.2789,
+    "n": 35616,
+    "dm_vs_har": 0.26018,
+    "wins_vs_har": 0.49438
+   },
+   {
+    "horizon": 21,
+    "period": "hold-out",
+    "model": "avg21",
+    "qlike": 0.38916,
+    "n": 39872,
+    "dm_vs_har": 0.57042,
+    "wins_vs_har": 0.33708
+   },
+   {
+    "horizon": 21,
+    "period": "hold-out",
+    "model": "avg63",
+    "qlike": 0.52835,
+    "n": 39872,
+    "dm_vs_har": 1.90027,
+    "wins_vs_har": 0.0
+   },
+   {
+    "horizon": 21,
+    "period": "hold-out",
+    "model": "ewma94",
+    "qlike": 0.40159,
+    "n": 39872,
+    "dm_vs_har": 2.82452,
+    "wins_vs_har": 0.07865
+   },
+   {
+    "horizon": 21,
+    "period": "hold-out",
+    "model": "log-HAR",
+    "qlike": 0.37011,
+    "n": 39872,
+    "dm_vs_har": null,
+    "wins_vs_har": null
+   },
+   {
+    "horizon": 21,
+    "period": "hold-out",
+    "model": "chronos3",
+    "qlike": 0.34294,
+    "n": 39872,
+    "dm_vs_har": -0.73849,
+    "wins_vs_har": 0.78652
+   },
+   {
+    "horizon": 21,
+    "period": "hold-out",
+    "model": "HAR+chronos3",
+    "qlike": 0.34693,
+    "n": 39872,
+    "dm_vs_har": -1.05974,
+    "wins_vs_har": 0.92135
+   },
+   {
+    "horizon": 21,
+    "period": "clean",
+    "model": "avg21",
+    "qlike": 0.24251,
+    "n": 8366,
+    "dm_vs_har": 1.67135,
+    "wins_vs_har": 0.22472
+   },
+   {
+    "horizon": 21,
+    "period": "clean",
+    "model": "avg63",
+    "qlike": 0.26313,
+    "n": 8366,
+    "dm_vs_har": 2.58772,
+    "wins_vs_har": 0.03371
+   },
+   {
+    "horizon": 21,
+    "period": "clean",
+    "model": "ewma94",
+    "qlike": 0.23658,
+    "n": 8366,
+    "dm_vs_har": 1.95707,
+    "wins_vs_har": 0.08989
+   },
+   {
+    "horizon": 21,
+    "period": "clean",
+    "model": "log-HAR",
+    "qlike": 0.20829,
+    "n": 8366,
+    "dm_vs_har": null,
+    "wins_vs_har": null
+   },
+   {
+    "horizon": 21,
+    "period": "clean",
+    "model": "chronos3",
+    "qlike": 0.21145,
+    "n": 8366,
+    "dm_vs_har": 0.34311,
+    "wins_vs_har": 0.41573
+   },
+   {
+    "horizon": 21,
+    "period": "clean",
+    "model": "HAR+chronos3",
+    "qlike": 0.20465,
+    "n": 8366,
+    "dm_vs_har": -0.77982,
+    "wins_vs_har": 0.67416
+   }
+  ],
+  "site": {
+   "qlike21": 0.2893,
+   "avg21": 0.3724,
+   "coverage": 0.914
+  }
+ },
+ "allocation": {
+  "chosen": "Minimum variance (trailing) + trend",
+  "development": [
+   "2008-07-01",
+   "2017-12-31"
+  ],
+  "holdout": [
+   "2018-01-01",
+   "2026-12-24"
+  ],
+  "tried": 19,
+  "rows": [
+   {
+    "method": "Minimum variance (trailing) + trend",
+    "dev": {
+     "cagr": 0.0424,
+     "vol": 0.0388,
+     "sharpe": 1.0611,
+     "max_dd": -0.0575,
+     "worst_month": -0.0338,
+     "turnover": 2.2191
+    },
+    "hold": {
+     "cagr": 0.0198,
+     "vol": 0.0365,
+     "sharpe": -0.1456,
+     "max_dd": -0.0982,
+     "worst_month": -0.0918,
+     "turnover": 2.2191
+    }
+   },
+   {
+    "method": "HRP (trailing) + trend",
+    "dev": {
+     "cagr": 0.0417,
+     "vol": 0.0403,
+     "sharpe": 1.0081,
+     "max_dd": -0.0535,
+     "worst_month": -0.0347,
+     "turnover": 2.0578
+    },
+    "hold": {
+     "cagr": 0.0245,
+     "vol": 0.0422,
+     "sharpe": -0.0116,
+     "max_dd": -0.1106,
+     "worst_month": -0.101,
+     "turnover": 2.0578
+    }
+   },
+   {
+    "method": "Equal risk (forecast)",
+    "dev": {
+     "cagr": 0.0566,
+     "vol": 0.0611,
+     "sharpe": 0.9043,
+     "max_dd": -0.1079,
+     "worst_month": -0.1079,
+     "turnover": 0.5871
+    },
+    "hold": {
+     "cagr": 0.0357,
+     "vol": 0.0722,
+     "sharpe": 0.1669,
+     "max_dd": -0.2007,
+     "worst_month": -0.1433,
+     "turnover": 0.5871
+    }
+   },
+   {
+    "method": "Minimum variance (forecast) + trend",
+    "dev": {
+     "cagr": 0.0397,
+     "vol": 0.0426,
+     "sharpe": 0.9028,
+     "max_dd": -0.0907,
+     "worst_month": -0.0676,
+     "turnover": 2.3627
+    },
+    "hold": {
+     "cagr": 0.0211,
+     "vol": 0.0361,
+     "sharpe": -0.1133,
+     "max_dd": -0.0978,
+     "worst_month": -0.0852,
+     "turnover": 2.3627
+    }
+   },
+   {
+    "method": "HRP (forecast) + trend",
+    "dev": {
+     "cagr": 0.0373,
+     "vol": 0.0419,
+     "sharpe": 0.863,
+     "max_dd": -0.0659,
+     "worst_month": -0.0484,
+     "turnover": 2.1769
+    },
+    "hold": {
+     "cagr": 0.0261,
+     "vol": 0.0418,
+     "sharpe": 0.0236,
+     "max_dd": -0.1076,
+     "worst_month": -0.0913,
+     "turnover": 2.1769
+    }
+   },
+   {
+    "method": "Inverse volatility (trailing) + trend",
+    "dev": {
+     "cagr": 0.0415,
+     "vol": 0.0472,
+     "sharpe": 0.8591,
+     "max_dd": -0.0594,
+     "worst_month": -0.0393,
+     "turnover": 1.8235
+    },
+    "hold": {
+     "cagr": 0.0326,
+     "vol": 0.0475,
+     "sharpe": 0.1592,
+     "max_dd": -0.0973,
+     "worst_month": -0.0955,
+     "turnover": 1.8235
+    }
+   },
+   {
+    "method": "HRP (forecast)",
+    "dev": {
+     "cagr": 0.0455,
+     "vol": 0.052,
+     "sharpe": 0.8528,
+     "max_dd": -0.088,
+     "worst_month": -0.083,
+     "turnover": 1.1199
+    },
+    "hold": {
+     "cagr": 0.0265,
+     "vol": 0.0621,
+     "sharpe": 0.0393,
+     "max_dd": -0.1925,
+     "worst_month": -0.1168,
+     "turnover": 1.1199
+    }
+   },
+   {
+    "method": "Inverse volatility (forecast) + trend",
+    "dev": {
+     "cagr": 0.0414,
+     "vol": 0.0474,
+     "sharpe": 0.8496,
+     "max_dd": -0.0625,
+     "worst_month": -0.0407,
+     "turnover": 1.8827
+    },
+    "hold": {
+     "cagr": 0.0328,
+     "vol": 0.0471,
+     "sharpe": 0.1645,
+     "max_dd": -0.0937,
+     "worst_month": -0.091,
+     "turnover": 1.8827
+    }
+   },
+   {
+    "method": "Equal risk (trailing) + trend",
+    "dev": {
+     "cagr": 0.04,
+     "vol": 0.0464,
+     "sharpe": 0.8422,
+     "max_dd": -0.0596,
+     "worst_month": -0.0406,
+     "turnover": 1.8316
+    },
+    "hold": {
+     "cagr": 0.0318,
+     "vol": 0.0466,
+     "sharpe": 0.1453,
+     "max_dd": -0.0838,
+     "worst_month": -0.0814,
+     "turnover": 1.8316
+    }
+   },
+   {
+    "method": "Inverse volatility (forecast)",
+    "dev": {
+     "cagr": 0.0583,
+     "vol": 0.0684,
+     "sharpe": 0.8387,
+     "max_dd": -0.1349,
+     "worst_month": -0.1349,
+     "turnover": 0.5908
+    },
+    "hold": {
+     "cagr": 0.0403,
+     "vol": 0.0747,
+     "sharpe": 0.2236,
+     "max_dd": -0.198,
+     "worst_month": -0.1584,
+     "turnover": 0.5908
+    }
+   },
+   {
+    "method": "Minimum variance (forecast)",
+    "dev": {
+     "cagr": 0.0436,
+     "vol": 0.0508,
+     "sharpe": 0.8345,
+     "max_dd": -0.106,
+     "worst_month": -0.095,
+     "turnover": 1.275
+    },
+    "hold": {
+     "cagr": 0.0201,
+     "vol": 0.0531,
+     "sharpe": -0.0804,
+     "max_dd": -0.1794,
+     "worst_month": -0.0885,
+     "turnover": 1.275
+    }
+   },
+   {
+    "method": "Equal risk (forecast) + trend",
+    "dev": {
+     "cagr": 0.0394,
+     "vol": 0.0468,
+     "sharpe": 0.822,
+     "max_dd": -0.0673,
+     "worst_month": -0.0457,
+     "turnover": 1.8868
+    },
+    "hold": {
+     "cagr": 0.0322,
+     "vol": 0.0462,
+     "sharpe": 0.1539,
+     "max_dd": -0.0838,
+     "worst_month": -0.0763,
+     "turnover": 1.8868
+    }
+   },
+   {
+    "method": "Equal risk (trailing)",
+    "dev": {
+     "cagr": 0.0526,
+     "vol": 0.0636,
+     "sharpe": 0.8033,
+     "max_dd": -0.1587,
+     "worst_month": -0.1176,
+     "turnover": 0.4941
+    },
+    "hold": {
+     "cagr": 0.0365,
+     "vol": 0.0731,
+     "sharpe": 0.1768,
+     "max_dd": -0.1991,
+     "worst_month": -0.1526,
+     "turnover": 0.4941
+    }
+   },
+   {
+    "method": "60/40",
+    "dev": {
+     "cagr": 0.0849,
+     "vol": 0.1098,
+     "sharpe": 0.7783,
+     "max_dd": -0.2826,
+     "worst_month": -0.1869,
+     "turnover": 0.1422
+    },
+    "hold": {
+     "cagr": 0.0883,
+     "vol": 0.1129,
+     "sharpe": 0.5789,
+     "max_dd": -0.212,
+     "worst_month": -0.1817,
+     "turnover": 0.1422
+    }
+   },
+   {
+    "method": "HRP (trailing)",
+    "dev": {
+     "cagr": 0.0437,
+     "vol": 0.0552,
+     "sharpe": 0.7626,
+     "max_dd": -0.1322,
+     "worst_month": -0.112,
+     "turnover": 0.9508
+    },
+    "hold": {
+     "cagr": 0.027,
+     "vol": 0.0623,
+     "sharpe": 0.0469,
+     "max_dd": -0.1918,
+     "worst_month": -0.1277,
+     "turnover": 0.9508
+    }
+   },
+   {
+    "method": "Inverse volatility (trailing)",
+    "dev": {
+     "cagr": 0.0533,
+     "vol": 0.0707,
+     "sharpe": 0.7381,
+     "max_dd": -0.1885,
+     "worst_month": -0.145,
+     "turnover": 0.4966
+    },
+    "hold": {
+     "cagr": 0.0414,
+     "vol": 0.0757,
+     "sharpe": 0.2353,
+     "max_dd": -0.1982,
+     "worst_month": -0.1665,
+     "turnover": 0.4966
+    }
+   },
+   {
+    "method": "Minimum variance (trailing)",
+    "dev": {
+     "cagr": 0.041,
+     "vol": 0.0542,
+     "sharpe": 0.7245,
+     "max_dd": -0.1455,
+     "worst_month": -0.1218,
+     "turnover": 1.053
+    },
+    "hold": {
+     "cagr": 0.0187,
+     "vol": 0.0533,
+     "sharpe": -0.1057,
+     "max_dd": -0.1783,
+     "worst_month": -0.1026,
+     "turnover": 1.053
+    }
+   },
+   {
+    "method": "Equal weight + trend",
+    "dev": {
+     "cagr": 0.0359,
+     "vol": 0.0647,
+     "sharpe": 0.5557,
+     "max_dd": -0.085,
+     "worst_month": -0.0735,
+     "turnover": 1.6633
+    },
+    "hold": {
+     "cagr": 0.0453,
+     "vol": 0.0599,
+     "sharpe": 0.3417,
+     "max_dd": -0.0987,
+     "worst_month": -0.0748,
+     "turnover": 1.6633
+    }
+   },
+   {
+    "method": "Equal weight",
+    "dev": {
+     "cagr": 0.0556,
+     "vol": 0.1179,
+     "sharpe": 0.5032,
+     "max_dd": -0.3134,
+     "worst_month": -0.2313,
+     "turnover": 0.1802
+    },
+    "hold": {
+     "cagr": 0.0609,
+     "vol": 0.0997,
+     "sharpe": 0.386,
+     "max_dd": -0.2068,
+     "worst_month": -0.2051,
+     "turnover": 0.1802
+    }
+   }
+  ],
+  "gap": {
+   "equal": [
+    -0.532,
+    -1.034,
+    -0.006
+   ],
+   "mix": [
+    -0.725,
+    -1.265,
+    -0.156
+   ]
+  },
+  "why": {
+   "bonds": 0.6316,
+   "bills": 0.321,
+   "shares": 0.0203,
+   "cash_cagr": 0.0259,
+   "y2022": {
+    "model": -0.0166,
+    "equal": -0.142,
+    "mix": -0.1661
+   }
+  }
+ }
+}

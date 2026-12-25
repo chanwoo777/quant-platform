@@ -43,7 +43,7 @@
       <defs><clipPath id="${uid}"><path d="M0,${top} L${bed.replace(/^/, "")} L${W},${top} Z"/></clipPath></defs>
       <rect x="0" y="${top}" width="${W}" height="${H - top}" fill="var(--bg-soft)"/>
       <g clip-path="url(#${uid})"><g class="water" style="transform-origin:0 ${top}px">${cuts.slice(0, -1).map((c, i) => `<rect x="0" y="${y(c).toFixed(1)}" width="${W}" height="${(y(cuts[i + 1]) - y(c) + 1).toFixed(1)}" fill="var(--d${i + 1})"/>`).join("")}</g></g>
-      ${RISK_EDGES.filter((e) => e < max).map((e) => `<text class="tint" x="${W - 6}" y="${(y(e) - 6).toFixed(1)}" font-size="12" text-anchor="end">${pct(e, 0, false)}</text><line x1="0" x2="${W}" y1="${y(e).toFixed(1)}" y2="${y(e).toFixed(1)}" stroke="var(--text)" stroke-opacity="0.16" stroke-dasharray="2 5"/>`).join("")}
+      ${RISK_EDGES.filter((e) => e < max).map((e) => `${Math.abs(y(e) - 10 - y(F[F.length - 1].vol)) < 14 ? "" : `<text class="tint" x="${W - 6}" y="${(y(e) - 6).toFixed(1)}" font-size="12" text-anchor="end">${pct(e, 0, false)}</text>`}<line x1="0" x2="${W}" y1="${y(e).toFixed(1)}" y2="${y(e).toFixed(1)}" stroke="var(--text)" stroke-opacity="0.16" stroke-dasharray="2 5"/>`).join("")}
       <line x1="0" x2="${W}" y1="${top}" y2="${top}" stroke="var(--text)" stroke-width="1.5"/>
       <path d="M${ago}" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-dasharray="6 5"/>
       <path d="M${bed}" fill="none" stroke="var(--text)" stroke-width="2.4"/>

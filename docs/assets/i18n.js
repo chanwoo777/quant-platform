@@ -66,7 +66,7 @@
     const special = translateSpecial(s);
     if (special !== null) return special;
     const { key, tokens } = keyOf(s);
-    const hit = lookup(key);
+    const hit = lookup(squash(s).trim()) ?? lookup(key);  // the exact words first: a fixed "5%" or "CSV" is part of the sentence
     if (hit === null) { note(key, where); return tokens.length ? s.replace(TOKEN, localToken) : s; }
     const lead = s.match(/^\s*/)[0], trail = s.match(/\s*$/)[0];
     return lead + hit.replace(/\{(\d+)\}/g, (_, i) => localToken(tokens[+i] ?? "")) + trail;
@@ -110,10 +110,11 @@
     const tokens = [];
     const raw = parts.map((p) => (p.text !== undefined ? p.text.replace(TOKEN, (t) => `{${tokens.push(t) - 1}}`) : `<${p.kid}/>`)).join("");
     const key = squash(raw).trim();
+    const exact = squash(parts.map((p) => (p.text !== undefined ? p.text : `<${p.kid}/>`)).join("")).trim();
     kids.forEach((k) => { if (!skipped(k) || k.tagName === "LABEL") walk(k); });
     const special = translateSpecial(el.textContent);
     if (special !== null) { el.textContent = special; return; }
-    const hit = lookup(key);
+    const hit = lookup(exact) ?? lookup(key);
     if (hit === null) {
       note(key, where(el));
       parts.forEach((p, i) => { if (p.text !== undefined) translateTextNode(el.childNodes[i], true); });

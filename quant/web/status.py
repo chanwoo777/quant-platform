@@ -307,6 +307,6 @@ def collect(data_dir: Path, deep_tickers: list[str], today: dt.date | None = Non
     if (data_dir / "signals" / "risk.json").exists():
         b.add("risk", "Risk forecasts, stocks and funds", "Calculated from Yahoo Finance data", 1, risk_forecasts, feeds="global")
     if (data_dir / "cache" / "model" / "model.json").exists():
-        b.add("model", "Model portfolio", "Calculated from Yahoo Finance data", 1, model, feeds="model")
+        b.add("model", "Portfolio lab", "Calculated from Yahoo Finance data", 1, model, feeds="model")
     b.flags = {s: sorted(c) for s, c in flags.items()}
     return b

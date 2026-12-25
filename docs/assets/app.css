@@ -707,6 +707,7 @@ html.framed body > *:not(.framed-notice) { display: none !important; }
 .weights b { text-align: right; font-variant-numeric: tabular-nums; }
 html:lang(en) .lang-btn, html:lang(en) ::placeholder { font-family: "Archivo", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; }  /* no Korean font download for English readers */
 .tv-frame { display: block; width: 100%; height: 560px; border: 1px solid var(--border); border-radius: var(--radius); }
+input[type="range"] { accent-color: var(--accent); }
 .plain h2 { margin: 22px 0 6px; }
 .plain p { margin: 0 0 10px; max-width: 72ch; font-size: 1.05rem; }
 .chart-tools { margin: 4px 0 12px; }

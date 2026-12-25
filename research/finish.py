@@ -60,12 +60,19 @@ def main():
     a, b = alloc_study.HOLD
     x = res.loc[a:b]
     gap = {k: [round(float(g), 3) for g in alloc_study.sharpe_gap(x[chosen], x[m], cash)] for k, m in (("equal", "Equal weight"), ("mix", "60/40"))}
+    # Why the chosen rule did what it did: what it held, and the year bonds and shares fell together.
+    _, _, _, tg = alloc_study.build(prices, final_forecast(out, prices, pick) if "(forecast)" in chosen else None, only=[chosen])
+    held = pd.DataFrame(tg[chosen], index=[*alloc_study.ASSETS, alloc_study.CASH]).T.loc[a:b].mean()
+    year = {k: round(float((1 + res[m].loc["2022"]).prod() - 1), 4) for k, m in (("model", chosen), ("equal", "Equal weight"), ("mix", "60/40"))}
+    c = cash.loc[a:b]
+    why = {"bonds": round(float(held[["TLT", "IEF", "LQD", "HYG", "TIP"]].sum()), 4), "bills": round(float(held["BIL"]), 4), "shares": round(float(held[["SPY", "IWM", "EFA", "EEM"]].sum()), 4),
+           "cash_cagr": round(float((1 + c).prod() ** (252 / len(c)) - 1), 4), "y2022": year}
     old = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
     doc = {"decided": sys.argv[4], "volatility": {
         "chosen": pick, "dev_best": best, "rows": [{k: None if isinstance(v, float) and np.isnan(v) else round(v, 5) if isinstance(v, float) else v for k, v in r.items()} for r in s.to_dict("records")],
         # research/short_history.py: the version every stock page uses, on 60 stocks after 2018
         "site": old.get("volatility", {}).get("site", {"qlike21": 0.2893, "avg21": 0.3724, "coverage": 0.914})},
-        "allocation": {"chosen": chosen, "development": list(alloc_study.DEV), "holdout": [a, f"{res.index[-1]:%Y-%m-%d}"], "tried": len(R), "rows": R, "gap": gap}}
+        "allocation": {"chosen": chosen, "development": list(alloc_study.DEV), "holdout": [a, f"{res.index[-1]:%Y-%m-%d}"], "tried": len(R), "rows": R, "gap": gap, "why": why}}
     OUT.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(chosen, gap)
 

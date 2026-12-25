@@ -154,8 +154,11 @@ def test_model_document_adds_up(monkeypatch):
     chosen = "Equal risk (trailing)"
     rules = {"decided": "2020-06-01", "allocation": {"chosen": chosen, "development": ["2008-07-01", "2017-12-31"]}}
     m = model_portfolio.document(d, rules)
-    assert sum(f["w"] for f in m["funds"]) + m["cash"] == pytest.approx(1, abs=1e-3)
-    assert sum(f["risk_share"] for f in m["funds"]) == pytest.approx(1, abs=1e-3)
+    assert set(m["portfolios"]) == {"model", "equal", "mix"} and m["portfolios"]["model"]["method"] == chosen
+    for p in m["portfolios"].values():
+        assert sum(f[0] for f in p["funds"].values()) + p["cash"] == pytest.approx(1, abs=1e-3)
+        assert sum(f[2] for f in p["funds"].values()) == pytest.approx(1, abs=1e-3) and 0 < p["vol"] < 1
+    assert {s: f[0] for s, f in m["portfolios"]["mix"]["funds"].items()} == {"SPY": 0.6, "IEF": 0.4}
     assert m["decided"] == "2020-05-29" and m["as_of"] == "2020-06-17"  # June isn't over
     assert m["since_choice"]["sessions"] == 12 and len(m["growth"]["dates"]) == len(m["growth"]["model"]) == 144
     json.dumps(m)

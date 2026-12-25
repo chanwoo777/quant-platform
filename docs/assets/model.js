@@ -1,11 +1,12 @@
-/* Model portfolio (#/model): this month's weights for twelve broad funds, what they mean in money, how the rule did in
- * the years it was chosen on and in the years after, and a resampled range of outcomes. The numbers come from
+/* Portfolio lab (#/model): 60/40, equal weight and the rule the study picked, side by side. How each did in the test years,
+ * why the rule failed, what each holds now in money, a dial that holds the forecast swing to a limit by adding Treasury
+ * bills, and a resampled range of outcomes. The numbers come from
  * data/model.json (quant/universe/model_portfolio.py); the test and its rules are in research/PROTOCOL.md.
  */
 (function () {
   "use strict";
-  const M = { amount: 10000 };
-  const SERIES = [["model", "Model portfolio"], ["equal", "Equal weight"], ["mix", "60/40"]];
+  const M = { amount: 10000, dial: 21, port: new Set(["mix"]), fans: {} };
+  const SERIES = [["mix", "60/40"], ["equal", "Equal weight"], ["model", "The tested rule"]];
   const color = (k) => { const c = pal().series; return { model: c[4], equal: c[0], mix: c[1] }[k]; };
   const fundName = (s) => window.RISK.name(s);
 
@@ -50,90 +51,115 @@
 
   const drawdown = (v) => { let p = -Infinity; return v.map((x) => { p = Math.max(p, x); return x / p - 1; }); };
 
+  /** The part of the money in the portfolio, the rest in Treasury bills, that holds the forecast swing to `target`. */
+  const dial = (vol, target) => (ok(target) && vol > target ? target / vol : 1);
+
   async function view(el) {
     const d = await load("model.json").catch(() => null);
-    if (!d) {
-      el.innerHTML = `<h1>Model portfolio</h1><div class="unavail">The model portfolio appears after the next nightly update.</div>`;
+    if (!d || !d.portfolios) {
+      el.innerHTML = `<h1>Portfolio lab</h1><div class="unavail">The portfolio lab appears after the next nightly update.</div>`;
       return;
     }
-    const A = d.study.allocation, rows = d.funds.concat(d.cash > 0.0005 || d.cash_before > 0.0005 ? [{ s: "BIL", w: d.cash, before: d.cash_before, risk_share: 0, vol: null }] : []).sort((a, b) => b.w - a.w);
-    const top = Math.max(0.05, ...rows.map((r) => Math.max(r.w, r.risk_share || 0)));
+    const A = d.study.allocation, H = [...A.rows].sort((a, b) => b.hold.sharpe - a.hold.sharpe);
     const dev = A.development.map((x) => x.slice(0, 4)), hold = A.holdout.map((x) => x.slice(0, 4));
-    const R = SERIES.map(([k, label]) => ({ k, label, r: A.rows.find((x) => x.method === (k === "model" ? A.chosen : label)) })).filter((x) => x.r);
-    const eq = A.gap.equal, clear = eq[1] > 0 ? 1 : eq[2] < 0 ? -1 : 0;
+    const R = SERIES.map(([k, label]) => ({ k, label, r: A.rows.find((x) => x.method === d.portfolios[k].method) }));
+    const rank = (k) => H.findIndex((r) => r.method === d.portfolios[k].method) + 1;
+    const mix = A.gap.mix, why = A.why, rule = R.find((x) => x.k === "model").r;
     el.innerHTML = `
-      <h1>Model portfolio</h1>
-      <p class="soft" style="max-width:75ch;font-size:1.05rem">${`Twelve broad funds, weighted once a month by one rule. The rule was picked on ${dev[0]} to ${dev[1]} from ${A.tried} candidates, then tested once on ${hold[0]} to ${hold[1]}.`}
-        <span>It is a study of risk, not a recommendation.</span></p>
-      <div class="grid g4" style="margin-top:18px">
-        ${kpi("Forecast swing, next month", riskChip(d.portfolio_vol), `${tr("Equal weight")}: ${pct(d.equal_vol, 1, false)}`, "", "forecast-risk")}
-        ${kpi("In Treasury bills", pct(d.cash, 0, false), `${tr("a month earlier")} ${pct(d.cash_before, 0, false)}`)}
-        ${kpi("Weights decided", esc(d.decided), "traded at the next close")}
-        ${kpi(`Return a year, ${hold[0]}–${hold[1]}`, signed(R[0].r.hold.cagr, 1), `${tr("Equal weight")}: ${pct(R.find((x) => x.k === "equal").r.hold.cagr, 1)}`)}
+      <h1>Portfolio lab</h1>
+      <p class="lede" style="max-width:70ch">${rank("model") === A.tried ? `We tested ${A.tried} ways to share money between twelve funds. The rule that looked best on old data came last on new data.`
+    : `We tested ${A.tried} ways to share money between twelve funds. The rule that looked best on old data came ${rank("model")} of ${A.tried} on new data.`}
+        <span>${rank("mix") === 1 && rank("equal") === 2 ? "The two simplest came first and second." : `60/40 came ${rank("mix")} and equal weight ${rank("equal")}.`}</span></p>
+      ${table([{ h: "Portfolio", f: (x) => `<b>${esc(tr(x.label))}</b>` }, { h: "Place in the test", r: 1, f: (x) => `<b>${rank(x.k)}</b> / ${A.tried}` },
+        { h: `Return a year, ${hold[0]}–${hold[1]}`, r: 1, f: (x) => signed(x.r.hold.cagr, 1) }, { h: "Swing a year", r: 1, f: (x) => pct(x.r.hold.vol, 1, false) }, { h: "Deepest fall", r: 1, f: (x) => signed(x.r.hold.max_dd, 0) },
+        { h: `Sharpe, ${dev[0]}–${dev[1]}`, r: 1, f: (x) => num(x.r.dev.sharpe, 2) }, { h: `Sharpe, ${hold[0]}–${hold[1]}`, r: 1, f: (x) => `<b>${num(x.r.hold.sharpe, 2)}</b>` }], R, { cards: true })}
+      <p class="caption">${`The rule was picked on ${dev[0]} to ${dev[1]} and run once on ${hold[0]} to ${hold[1]}. After trading costs of 0.1%, before tax. Sharpe is the return above Treasury bills for each unit of swing; Treasury bills themselves returned ${pct(why.cash_cagr, 1, false)} a year.`}</p>
+
+      <h2>What went wrong</h2>
+      <div class="grid g2"><div>
+      <p style="max-width:72ch"><span>${`The rule looks for calm, so in the test years it kept ${pct(why.bonds + why.bills, 0, false)} of the money in bonds and Treasury bills and ${pct(why.shares, 0, false)} in shares.`}</span>
+        <span>${`From ${dev[0]} to ${dev[1]} that paid well, because falling interest rates lifted bond prices. In the test years rates rose sharply instead, and the rule returned ${pct(rule.hold.cagr, 1, false)} a year, less than Treasury bills.`}</span>
+        <span>${`Its one good point is that it was calm: in 2022 it lost ${pct(Math.abs(why.y2022.model), 0, false)} while 60/40 lost ${pct(Math.abs(why.y2022.mix), 0, false)}.`}</span></p>
+      <p style="max-width:72ch"><span>${`Its Sharpe ratio was ${num(Math.abs(mix[0]), 2)} below 60/40, with a 95% range from ${num(Math.abs(mix[2]), 2)} to ${num(Math.abs(mix[1]), 2)}, so bad luck alone is an unlikely excuse.`}</span>
+        <span>Calling 60/40 the winner is hindsight too: it did best because US shares had a very strong run.</span></p></div>
+        <div><div class="chart" id="m-tried" style="min-height:360px"></div>
+          <p class="caption">Each dot is one of the methods. On the dotted line, new data would match old data; every dot below it did worse than its past promised.</p></div></div>
+
+      <h2>Look inside a portfolio${fresh({ provider: "Nightly model", label: "Portfolio lab", asOf: d.as_of, expect: 1 })}</h2>
+      <div class="controls" style="margin-top:0">
+        <div class="control"><span class="label">Portfolio</span>${chips("mport", SERIES.map(([k, l]) => [k, l]), M.port, false)}</div>
+        <div class="control"><label for="m-amt">Amount</label><input id="m-amt" type="number" min="0" step="100" value="${M.amount}" style="width:150px"></div>
+        <div class="control"><label for="m-dial">Hold the forecast swing to: <b id="m-dial-v"></b></label><input id="m-dial" type="range" min="2" max="21" step="1" value="${M.dial}"></div>
       </div>
-      <h2>This month's weights${fresh({ provider: "Nightly model", label: "Model portfolio", asOf: d.as_of, expect: 1 })}</h2>
-      <p class="soft" style="max-width:75ch"><b>${esc(tr(d.method))}.</b> ${explain(d.method).map((t) => `<span>${t}</span>`).join(" ")} <span>No fund may be more than 35%.</span></p>
-      <div class="grid g2">
-        <div class="panel"><div class="weights">${rows.map((r) => `<div class="w"><span><a href="#/stock/${r.s}"><b>${esc(r.s)}</b></a> <span class="soft">${esc(fundName(r.s))}</span></span>
-            <span title="${esc(`${tr("Weight")} ${pct(r.w, 1, false)}, ${tr("share of the risk")} ${pct(r.risk_share, 1, false)}`)}"><span class="bar"><i style="width:${(100 * r.w) / top}%;background:${color("equal")}"></i></span>
-            <span class="bar thin"><i style="width:${(100 * Math.max(0, r.risk_share || 0)) / top}%;background:${color("mix")}"></i></span></span><b>${pct(r.w, 1, false)}</b></div>`).join("")}</div>
-          <ul class="depth-key"><li><i style="background:${color("equal")}"></i><span>share of the money</span></li><li><i style="background:${color("mix")}"></i><span>share of the risk</span></li></ul></div>
-        <div>
-          <div class="controls" style="margin-top:0"><div class="control"><label for="m-amt">Show the weights for an amount of</label><input id="m-amt" type="number" min="0" step="100" value="${M.amount}" style="width:150px"></div></div>
-          <div id="m-table"></div>
-        </div>
-      </div>
-      <h2>How the rule did</h2>
-      ${table([{ h: "Portfolio", f: (x) => `<b>${esc(tr(x.label))}</b>` },
-        { h: `Return a year, ${dev[0]}–${dev[1]}`, r: 1, f: (x) => signed(x.r.dev.cagr, 1) }, { h: `Sharpe, ${dev[0]}–${dev[1]}`, r: 1, f: (x) => num(x.r.dev.sharpe, 2) },
-        { h: `Return a year, ${hold[0]}–${hold[1]}`, r: 1, f: (x) => signed(x.r.hold.cagr, 1) }, { h: `Sharpe, ${hold[0]}–${hold[1]}`, r: 1, f: (x) => `<b>${num(x.r.hold.sharpe, 2)}</b>` },
-        { h: "Swing a year", r: 1, f: (x) => pct(x.r.hold.vol, 1, false) }, { h: "Deepest fall", r: 1, f: (x) => signed(x.r.hold.max_dd, 0) }, { h: "Worst 21 sessions", r: 1, f: (x) => signed(x.r.hold.worst_month, 1) }], R, { cards: true })}
-      <p class="caption">${`The last five columns are ${hold[0]} to ${hold[1]}, which had no part in choosing the rule. After trading costs of 0.1%, before tax. Sharpe is the return above Treasury bills for each unit of swing.`}</p>
-      <p style="max-width:78ch">${`In the test years the rule's Sharpe ratio was ${num(Math.abs(eq[0]), 2)} ${eq[0] >= 0 ? "above" : "below"} equal weight, with a 95% range from ${num(eq[1], 2)} to ${num(eq[2], 2)}.`}
-        <span>${clear > 0 ? "The whole range is above zero, so luck alone is an unlikely explanation." : clear < 0 ? "The whole range is below zero: the rule was worse than simply splitting the money equally." : "The range includes zero, so this could be luck. Splitting the money equally may do just as well."}</span></p>
+      <p class="soft" style="max-width:75ch" id="m-what"></p>
+      <div class="grid g2"><div class="panel"><div class="weights" id="m-bars"></div>
+          <ul class="depth-key"><li><i style="background:var(--text)"></i><span>share of the money</span></li><li><i style="background:var(--d3)"></i><span>share of the risk</span></li></ul></div>
+        <div><div id="m-risk"></div><div id="m-table"></div></div></div>
+
+      <h2>How all three did</h2>
       <div class="chart-title">${`Growth of 100 since ${dev[0]} (log scale); the shaded years were used to choose the rule`}</div><div class="chart" id="m-growth" style="min-height:380px"></div>
       <div class="chart-title">Fall from the highest point so far, at month ends</div><div class="chart" id="m-dd" style="min-height:240px"></div>
-      <h2>A range of ten-year outcomes ${mq("model-range")}</h2>
+      <h2><span id="m-fan-h"></span> ${mq("model-range")}</h2>
       <p class="soft" style="max-width:75ch" id="m-mc"></p>
       <div class="chart" id="m-fan" style="min-height:340px"></div>
-      <h2>Since the rule was fixed</h2>
+      <h2>Since the test</h2>
       <p class="soft" style="max-width:75ch" id="m-live"></p>
       <h2>What to keep in mind</h2>
-      <ul class="reasons"><li>These are US-listed funds in dollars. An investor in Korea also carries the won-dollar rate, tax and trading fees, which the test leaves out.</li>
-        <li>One history was tested. The next ten years will not repeat it, and bonds and stocks can fall together, as they did in 2022.</li>
+      <ul class="reasons"><li>This is a study, not a recommendation. The best portfolio of the last nine years is not known to be the best of the next nine.</li>
+        <li>These are US-listed funds in dollars. An investor in Korea also carries the won-dollar rate, tax and trading fees, which the test leaves out.</li>
         <li>The funds were chosen with hindsight: all twelve still exist today.</li></ul>
       <p><a class="btn" href="#/case-study">Read how the test was run</a></p>
       ${riskNote()}`;
 
-    const money = () => {
-      const a = Number($("#m-amt", el).value);
-      M.amount = a > 0 ? a : 0;
-      $("#m-table", el).innerHTML = table([{ h: "Fund", f: (r) => `<b>${esc(r.s)}</b> <span class="soft">${esc(fundName(r.s))}</span>` }, { h: "Amount", r: 1, f: (r) => num(M.amount * r.w, 0) },
-        { h: "Change since last month", r: 1, f: (r) => (Math.abs(r.w - r.before) < 0.0005 ? "–" : signed(r.w - r.before, 1)) }, { h: "Forecast risk", r: 1, f: (r) => (r.vol === null ? "–" : riskChip(r.vol, false)) }], rows.filter((r) => r.w > 0.0005 || r.before > 0.0005), { cards: true });
+    window.EVIDENCE.allocPlot($("#m-tried", el), A, 370);
+
+    const inside = () => {
+      const key = [...M.port][0], P = d.portfolios[key], amount = Number($("#m-amt", el).value) > 0 ? Number($("#m-amt", el).value) : 0;
+      M.amount = amount; M.dial = Number($("#m-dial", el).value);
+      const target = M.dial > 20 ? NaN : M.dial / 100, k = dial(P.vol, target), vol = P.vol * k, bills = 1 - k * (1 - P.cash);
+      $("#m-dial-v", el).textContent = ok(target) ? `${M.dial}%` : tr("no limit");
+      $("#m-what", el).innerHTML = `<b>${esc(tr(P.method))}.</b> ${explain(P.method).map((t) => `<span>${t}</span>`).join(" ")}${key === "model" ? " <span>No fund may be more than 35%.</span>" : ""}`;
+      const risk = Object.fromEntries(d.funds.map((f) => [f.s, f.vol]));
+      const rows = Object.entries(P.funds).map(([s, [w, before, share]]) => ({ s, w: w * k, before, share, now: w })).filter((r) => r.w > 0.0005).concat(bills > 0.0005 ? [{ s: "BIL", w: bills, share: 0 }] : []).sort((a, b) => b.w - a.w);
+      const top = Math.max(0.05, ...rows.map((r) => Math.max(r.w, r.share)));
+      $("#m-bars", el).innerHTML = rows.map((r) => `<div class="w"><span><a href="#/stock/${r.s}"><b>${esc(r.s)}</b></a> <span class="soft">${esc(fundName(r.s))}</span></span>
+        <span title="${esc(`${tr("Weight")} ${pct(r.w, 1, false)}, ${tr("share of the risk")} ${pct(r.share, 1, false)}`)}"><span class="bar"><i style="width:${(100 * r.w) / top}%;background:var(--text)"></i></span>
+        <span class="bar thin"><i style="width:${(100 * Math.max(0, r.share)) / top}%;background:var(--d3)"></i></span></span><b>${pct(r.w, 1, false)}</b></div>`).join("");
+      const [lo, hi] = riskRange(amount, vol);
+      $("#m-risk", el).innerHTML = P.vol < 0.005 ? `<p style="margin-top:0">Right now this rule holds only Treasury bills, because every fund it would pick is below its ten-month average.</p>`
+        : `<p style="margin-top:0"><span>${`Forecast swing ${riskChip(vol)} a year.`}</span> <span>${`About 9 times in 10, ${num(amount, 0)} should be worth between ${num(lo, 0)} and ${num(hi, 0)} in a month.`}</span>
+          <span>${k < 1 ? `Without the limit it would be ${pct(P.vol, 1, false)}, so ${pct(1 - k, 0, false)} moves to Treasury bills.` : ""}</span> <span>In a crisis, real swings can be far above any forecast.</span></p>`;
+      $("#m-table", el).innerHTML = table([{ h: "Fund", f: (r) => `<b>${esc(r.s)}</b> <span class="soft">${esc(fundName(r.s))}</span>` }, { h: "Amount", r: 1, f: (r) => num(amount * r.w, 0) },
+        { h: "Forecast risk", r: 1, f: (r) => (ok(risk[r.s]) ? riskChip(risk[r.s], false) : "–") }], rows, { cards: true });
+      fan(key);
     };
-    $("#m-amt", el).addEventListener("input", money);
-    money();
 
     const g = d.growth, c = pal(), split = A.holdout[0];
     const shade = [{ type: "rect", xref: "x", yref: "paper", x0: g.dates[0], x1: split, y0: 0, y1: 1, fillcolor: c.muted, opacity: 0.1, line: { width: 0 }, layer: "below" }];
-    const line = (k, label, y, extra) => Object.assign({ type: "scatter", mode: "lines", name: label, x: g.dates, y, line: { color: color(k), width: k === "model" ? 2.6 : 1.8 } }, extra);
+    const line = (k, label, y, extra) => Object.assign({ type: "scatter", mode: "lines", name: label, x: g.dates, y, line: { color: color(k), width: 2 } }, extra);
     plot($("#m-growth", el), SERIES.map(([k, l]) => line(k, l, g[k], { hovertemplate: "%{y:.0f}" })), layout(400, { shapes: shade, yaxis: yaxis({ type: "log", side: "right" }), xaxis: dateAxis() }));
     plot($("#m-dd", el), SERIES.map(([k, l]) => line(k, l, drawdown(g[k]), { hovertemplate: "%{y:.1%}" })), layout(250, { shapes: shade, yaxis: yaxis({ tickformat: ".0%", side: "right" }), xaxis: dateAxis() }));
 
-    const mc = resample(g.model);
-    if (mc) {
+    function fan(key) {
+      const mc = M.fans[key] || (M.fans[key] = resample(g[key])), label = tr(SERIES.find(([k]) => k === key)[1]);
+      $("#m-fan-h", el).textContent = `${tr("A range of ten-year outcomes")}: ${label}`;
+      if (!mc) return;
       const x = mc.years.map((_, i) => i), band = (hi, lo, op, name) => [{ type: "scatter", mode: "lines", x, y: mc.years.map((v) => 100 * v[lo]), line: { width: 0 }, showlegend: false, hoverinfo: "skip", name: `${name} (low)` },
-        { type: "scatter", mode: "lines", x, y: mc.years.map((v) => 100 * v[hi]), fill: "tonexty", fillcolor: rgba(color("equal"), op), line: { width: 0 }, name, hoverinfo: "skip" }];
+        { type: "scatter", mode: "lines", x, y: mc.years.map((v) => 100 * v[hi]), fill: "tonexty", fillcolor: rgba(color(key), op), line: { width: 0 }, name, hoverinfo: "skip" }];
       const last = mc.years[10];
-      $("#m-mc", el).innerHTML = `<span>${`2,000 possible decades, stitched together from random years of the rule's own history. In the middle one, 100 becomes ${num(100 * last.p50, 0)}; nine in ten end between ${num(100 * last.p5, 0)} and ${num(100 * last.p95, 0)}.`}</span>
-        <span>${`${pct(mc.loss, 0, false)} end below where they started, and ${pct(mc.deep, 0, false)} fall more than 20% at some point.`}</span> <span>It assumes the future resembles the past, which is generous: bond yields fell for much of this period.</span>`;
-      plot($("#m-fan", el), [...band("p95", "p5", 0.16, "9 in 10"), ...band("p75", "p25", 0.3, "Half"), { type: "scatter", mode: "lines+markers", name: "Middle", x, y: mc.years.map((v) => 100 * v.p50), line: { color: color("model"), width: 2.4 }, hovertemplate: "%{y:.0f}" }],
+      $("#m-mc", el).innerHTML = `<span>${`2,000 possible decades, stitched together from random years of this portfolio's own history. In the middle one, 100 becomes ${num(100 * last.p50, 0)}; nine in ten end between ${num(100 * last.p5, 0)} and ${num(100 * last.p95, 0)}.`}</span>
+        <span>${`${pct(mc.loss, 0, false)} end below where they started, and ${pct(mc.deep, 0, false)} fall more than 20% at some point.`}</span> <span>It assumes the future resembles the past, which may be too kind.</span>`;
+      plot($("#m-fan", el), [...band("p95", "p5", 0.16, "9 in 10"), ...band("p75", "p25", 0.3, "Half"), { type: "scatter", mode: "lines+markers", name: "Middle", x, y: mc.years.map((v) => 100 * v.p50), line: { color: color(key), width: 2.4 }, hovertemplate: "%{y:.0f}" }],
         layout(350, { xaxis: { title: { text: tr("Years") }, dtick: 1, showgrid: false, tickfont: { color: c.muted } }, yaxis: yaxis({ side: "right" }) }));
     }
+    $("#m-amt", el).addEventListener("input", inside);
+    $("#m-dial", el).addEventListener("input", inside);
+    bindChips(el, "mport", M.port, false, inside);
+    inside();
     const s = d.since_choice;
-    $("#m-live", el).innerHTML = s.sessions < 5 ? `<span>${`The rule was fixed on ${esc(s.from)}. Results from here on are the only ones nobody could have fitted to; they appear after five sessions.`}</span>`
+    $("#m-live", el).innerHTML = s.sessions < 5 ? `<span>${`The test ended on ${esc(s.from)}. Results from here on are the only ones nobody could have fitted to; they appear after five sessions.`}</span>`
       : `<span>${`Since ${esc(s.from)}, ${s.sessions} sessions:`}</span> ${SERIES.map(([k, l]) => `<b>${esc(tr(l))}</b> ${signed(s[k], 1)}`).join(" · ")}. ${s.sessions < 250 ? "<span>That is too short to judge.</span>" : ""}`;
   }
   const rgba = (hex, a) => `rgba(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(",")},${a})`;
-  window.MODEL = { view, resample, explain };
+  window.MODEL = { view, resample, explain, dial };
 })();

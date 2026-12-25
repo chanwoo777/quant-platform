@@ -1,9 +1,9 @@
-"""The model portfolio: twelve broad funds, weighted once a month by the rule that won the test in research/PROTOCOL.md.
+"""The Portfolio lab's nightly numbers: 60/40, equal weight and the rule picked by the test in research/PROTOCOL.md.
 
     python -m quant.universe.model_portfolio     # fetch prices, compute weights and history, write data/model/model.json
 
-The rule was chosen on mid-2008 to 2017 and then run once on the years after (research/alloc_study.py); this module
-runs the same functions, so the site shows what was tested. Weights are decided on a month's last close and traded at
+The rule was chosen on mid-2008 to 2017 and then run once on the years after, where it came last (research/alloc_study.py).
+The page shows all three side by side; this module runs the study's own functions, so the site shows what was tested. Weights are decided on a month's last close and traded at
 the next one, with 0.1% taken off everything bought or sold. Long only, no fund above 35%. It is an experiment in
 measuring risk, not a recommendation.
 """
@@ -85,32 +85,33 @@ def document(d: pd.DataFrame, rules: dict, forecast: pd.DataFrame | None = None)
     from research import alloc_study as study
 
     funds, method = study.ASSETS, rules["allocation"]["chosen"]
-    res, _, cash, targets = study.build(d, forecast, only=[method, "Equal weight", "60/40"])
+    label = {"model": method, "equal": "Equal weight", "mix": "60/40"}
+    res, _, cash, targets = study.build(d, forecast, only=list(label.values()))
     ends = sorted(targets[method])
     today = res.index[-1]
     decided = ends[-1]
     if decided == today and (today + pd.offsets.BDay(1)).month == today.month:  # an unfinished month: nothing decided yet
         decided = ends[-2]
-    w = np.asarray(targets[method][decided], dtype=float)
-    before = np.asarray(targets[method][ends[ends.index(decided) - 1]], dtype=float)
     ret = d["Close"][funds].ffill().pct_change().fillna(0)
     vols = {s: risk.forecast(*candles(d, s)) for s in funds}
     ago = {s: risk.forecast(*[x[:-21] for x in candles(d, s)]) for s in funds}
     corr_cov = study.covariance(ret, pd.Series({s: (vols[s] or 0.15) ** 2 / 252 for s in funds})[funds])  # forecast volatility, two-year correlation
-    share = risk_shares(w[:-1], corr_cov)
-    n = len(funds)
+
+    def holds(name: str) -> dict:
+        w, before = (np.asarray(targets[name][t], dtype=float) for t in (decided, ends[ends.index(decided) - 1]))
+        share = risk_shares(w[:-1], corr_cov)
+        return {"method": name, "vol": round(float(np.sqrt(w[:-1] @ corr_cov @ w[:-1])), 4), "cash": round(float(w[-1]), 4), "cash_before": round(float(before[-1]), 4),
+                "funds": {s: [round(float(x), 4) for x in (w[i], before[i], share[i])] for i, s in enumerate(funds) if w[i] > 5e-5 or before[i] > 5e-5}}
+
     first = pd.Timestamp(rules["allocation"]["development"][0])
     grow = (1 + res.loc[first:]).cumprod() * 100
     monthly = grow.groupby(grow.index.to_period("M")).tail(1)
     chosen_on = pd.Timestamp(rules["decided"])
     since = res.loc[res.index > chosen_on]
-    label = {"model": method, "equal": "Equal weight", "mix": "60/40"}
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "as_of": f"{today:%Y-%m-%d}", "decided": f"{decided:%Y-%m-%d}", "method": method,
-        "funds": [{"s": s, "w": round(float(w[i]), 4), "before": round(float(before[i]), 4), "risk_share": round(float(share[i]), 4),
-                   "vol": None if vols[s] is None else round(vols[s], 4), "vol_month_ago": None if ago[s] is None else round(ago[s], 4)} for i, s in enumerate(funds)],
-        "cash": round(float(w[-1]), 4), "cash_before": round(float(before[-1]), 4),
-        "portfolio_vol": round(float(np.sqrt(w[:-1] @ corr_cov @ w[:-1])), 4), "equal_vol": round(float(np.sqrt(np.full(n, 1 / n) @ corr_cov @ np.full(n, 1 / n))), 4),
+        "funds": [{"s": s, "vol": None if vols[s] is None else round(vols[s], 4), "vol_month_ago": None if ago[s] is None else round(ago[s], 4)} for s in funds],
+        "portfolios": {k: holds(v) for k, v in label.items()},  # funds: [weight, a month earlier, share of the risk]
         "growth": {"dates": [f"{t:%Y-%m-%d}" for t in monthly.index], **{k: [round(float(x), 2) for x in monthly[v]] for k, v in label.items()}},
         "since_choice": {"from": f"{chosen_on:%Y-%m-%d}", "sessions": int(len(since)), **{k: round(float((1 + since[v]).prod() - 1), 5) for k, v in label.items()}},
         "study": rules,
@@ -132,9 +133,9 @@ def run() -> dict | None:
     doc = document(d, rules)
     path = folder() / "model.json"
     tmp = path.with_suffix(".new")
-    tmp.write_text(json.dumps(doc), encoding="utf-8")
+    tmp.write_text(json.dumps(doc, allow_nan=False), encoding="utf-8")
     tmp.replace(path)
-    log.info("model portfolio: %s as of %s, forecast volatility %.1f%%", doc["method"], doc["as_of"], 100 * doc["portfolio_vol"])
+    log.info("portfolio lab as of %s, forecast volatility: %s", doc["as_of"], ", ".join(f"{p['method']} {100 * p['vol']:.1f}%" for p in doc["portfolios"].values()))
     return doc
 
 
