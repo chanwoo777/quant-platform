@@ -18,7 +18,7 @@
   const sum = (lo, hi) => (hi ? `<munderover>${mo("∑")}${row(lo)}${row(hi)}</munderover>` : `<munder>${mo("∑")}${row(lo)}</munder>`);
   const mean = (x) => row(mt("mean"), paren(x)), sd = (x) => row(mt("sd"), paren(x));
 
-  const SCHEDULE = "Nightly: the PC that publishes the site refreshes the data after the US close (07:30 KST) and republishes it.";
+  const SCHEDULE = "Nightly, after the US market closes: a job on GitHub's servers, or a home computer when that fails.";
   const BROWSER = "In your browser, each time the page draws.";
 
   // [id, group, title, what, formula (MathML or ""), inputs, window, updated, limits, code]
@@ -284,7 +284,7 @@
       "Daily (or the Live chart's) candles. Defaults as published: Squeeze 20 / BB 2 / KC 1.5; SuperTrend 10 / 3 on hl2; UT Bot key 1 / ATR 10; WaveTrend 10 / 21 on hlc3, levels ±53; Chandelier 22 / 3 on closes; Range Filter 100 / 3.",
       "Script signals score 2, plus 1 for volume 1.2 times its 20-day average and 1 for the side of the 200-day average that trades with the main trend; they act at 2 or more (candlestick patterns at 3). One long position at a time: buy on a buy signal, sell on a sell signal or a close under the chandelier stop. The target is drawn at 2:1 for reference and doesn't close the trade.",
       "In your browser on every chart redraw; the whole-market list every night, for every method.",
-      "Indicator signals are rules about past prices; they whipsaw in sideways markets and lag at turns. Results shown leave out costs, dividends and slippage. Re-implemented logic can differ in detail from a script's latest version on TradingView. Not recommendations.",
+      "Indicator signals are rules about past prices; they whipsaw in sideways markets and lag at turns. A single stock's results leave out costs, dividends and slippage; the comparison of methods takes 0.1% off each buy and sell. Re-implemented logic can differ in detail from a script's latest version on TradingView. Not recommendations.",
       "docs/assets/quant.js · signalMethod, runPositions, squeezeMomentum, supertrendSignals, utBot, waveTrend, chandelierExit, rangeFilter"],
     // ---- Pairs, portfolio and credit ---------------------------------------------------------------
     ["pairs", "Pairs, portfolio and credit", "Pairs trading backtest (distance and cointegration methods)",
@@ -316,6 +316,30 @@
       "Monthly from OpenDART for the latest year (past years don't change); computed in your browser.",
       "Not a credit rating: the bands follow the shape of agencies' published ratio medians for industrial companies, but business risk, industry, group support, liquidity and governance are left out, and banks and insurers don't fit these ratios at all.",
       "quant/ingestion/opendart.py · extract; docs/assets/quant.js · creditRatios, creditScore"],
+    // ---- Forecast risk and the model portfolio ---------------------------------------------------------
+    ["forecast-risk", "Forecast risk and the model portfolio", "Forecast risk",
+      "How far a price is likely to move over the next 21 sessions, as a yearly percentage (one standard deviation). A heterogeneous autoregressive (HAR) model on daily range variance: the last day, week, month and quarter, plus the size of recent losses. It says nothing about direction.",
+      math(mi("ln"), sub(mover(mi("v"), mo("^")), mn("21")), mo("="), mi("a"), mo("+"), sum(mi("k")), sub(mi("b"), mi("k")), mi("ln"), sub(mover(mi("v"), mo("¯")), mi("k")), mo("+"), mi("c"), mi("ln"), sup(mi("L"), mn("2")), mspace(), mi("k"), mo("∈"), mo("{"), mn("1"), mo(","), mn("5"), mo(","), mn("21"), mo(","), mn("63"), mo("}")),
+      "Daily open, high, low and close. A day's variance is the overnight move squared plus the Rogers-Satchell range of the session. One set of coefficients, fitted on 89 large stocks and funds since 2005, each measured against its own last year.",
+      "21 sessions ahead, from the last 252 sessions. Bands: under 10%, 10 to 20%, 20 to 30%, 30 to 50%, 50% or more a year. The price range is 1.645 standard deviations either side.",
+      SCHEDULE,
+      "Tested on 60 large stocks and 29 funds in 2018 to 2026, years its coefficients had not seen: the 90% range held the price 91% of the time. Small companies were not in the test. A forecast is an average: news such as earnings can move a price far outside the range. The published coefficients are refitted on all years.",
+      "quant/universe/risk.py · forecast; research/short_history.py"],
+    ["model-portfolio", "Forecast risk and the model portfolio", "Model portfolio",
+      "Twelve broad US-listed funds weighted once a month by one rule. The candidates, the choice and the test were written down before any result was seen (research/PROTOCOL.md): the rule with the best Sharpe ratio in the development years was then run once on the later years.",
+      "", "Daily candles since 2005, adjusted for splits and dividends (Yahoo Finance). Treasury bills (BIL) are the cash.",
+      "Decided on a month's last close and traded at the next. Correlations use two years, shrunk towards zero (Ledoit and Wolf 2004). Development: July 2008 to 2017. Test: 2018 onwards.",
+      SCHEDULE, "Long only, no fund above 35%, 0.1% off everything bought or sold. Taxes and currency are left out. The funds were picked knowing they survived. The range beside the Sharpe difference comes from resampling 21-session blocks 4,000 times.",
+      "quant/universe/model_portfolio.py; research/alloc_study.py"],
+    ["model-range", "Forecast risk and the model portfolio", "Range of ten-year outcomes",
+      "2,000 possible decades, each stitched together from random 12-month stretches of the rule's own monthly returns.",
+      "", "The model portfolio's month-end values since July 2008.", "Ten years, blocks of 12 months, so bad months stay next to each other as they did in the past.", BROWSER,
+      "It can only replay what happened after 2008. It says nothing about crises that were not in those years.", "docs/assets/model.js · resample"],
+    ["signal-results", "Forecast risk and the model portfolio", "What the chart signals earned, and the forward record",
+      "Every closed trade of each method in the scan's window, after 0.1% on each side, beside the S&P 500 (SPY) over the same dates. The forward record writes down each default list's top ten every night and scores them 5 and 20 sessions later, from the next close.",
+      "", "Daily candles of US stocks at $5 or more that trade at least $1 million a day.", "About the last 14 months of trades. The forward record starts on 24 December 2026 and shows averages after 20 nights.", SCHEDULE,
+      "Bought and sold at the signal day's own close, which flatters the backtest; delisted companies are missing, which flatters it too. The forward record has neither problem.",
+      "quant/universe/signals.py · method_results; quant/universe/signal_log.py"],
     // ---- Verification ------------------------------------------------------------------------------
     ["track-record", "Verification", "Signal track record: forward return, excess and hit rate",
       "Each night's labels are logged before the future is known. A label dated d is entered at the next session's close and held h sessions of that symbol's market; its benchmark is the market's index over the same dates.",

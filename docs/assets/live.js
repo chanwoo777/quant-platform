@@ -193,7 +193,7 @@
           open: col("open"), high: col("high"), low: col("low"), close: col("close"), volume: bars.some((b) => b.volume) ? col("volume") : null };
       })().catch((e) => {  // not cached, so "Try again" fetches again; the browser's "Failed to fetch" says nothing useful
         histCache.delete(key);
-        throw /failed to fetch|networkerror|load failed/i.test(e.message) ? new Error(`Couldn't reach the price service for ${sym}. Check your connection and try again.`) : e;
+        throw /failed to fetch|networkerror|load failed/i.test(e.message) ? new Error(`The price service didn't answer for ${sym}. It may be down, or refusing this network.`) : e;
       }));
     }
     return histCache.get(key);
@@ -312,13 +312,13 @@
           <div class="pc-group" id="pc-int">${FEED_INTERVALS[feed].map((i) => `<button type="button" class="chip${i === iv ? " on" : ""}" data-v="${i}">${LABEL[i] || i}</button>`).join("")}</div>
           <select id="pc-type" title="Chart type">${CHART_TYPES.map((t) => `<option${t === state.type ? " selected" : ""}>${t}</option>`).join("")}</select>
           <button class="btn" id="pc-ind" type="button" title="Indicators (/)">ƒx Indicators</button>
-          <button class="btn" id="pc-books" type="button" title="Indicator sets of famous traders and investors">★ Investor playbooks</button>
+          <button class="btn" id="pc-books" type="button" title="Indicator sets of famous traders and investors">Investor playbooks</button>
           <button class="btn" id="pc-log" type="button" title="Log scale (Alt+L)">Log</button>
           <button class="btn" id="pc-pct" type="button" title="Percentage scale">%</button>
-          <button class="btn" id="pc-shot" type="button" title="Save the chart as a PNG, marked with the site and the latest bar's time (Alt+S)">📷</button>
-          <button class="btn" id="pc-csv" type="button" title="Download the bars on this chart as CSV, with source and as-of date">⤓ CSV</button>
-          <button class="btn" id="pc-full" type="button" title="Full screen (Shift+F)">⛶</button>
-          <button class="btn" id="pc-keys" type="button" title="Keyboard shortcuts">⌨</button>
+          <button class="btn" id="pc-shot" type="button" title="Save the chart as a PNG, marked with the site and the latest bar's time (Alt+S)">${icon("camera")}</button>
+          <button class="btn" id="pc-csv" type="button" title="Download the bars on this chart as CSV, with source and as-of date">CSV</button>
+          <button class="btn" id="pc-full" type="button" title="Full screen (Shift+F)">${icon("full")}</button>
+          <button class="btn" id="pc-keys" type="button" title="Keyboard shortcuts">${icon("keys")}</button>
         </div>
         <div class="pc-body">
           <div class="pc-tools" id="pc-tools">${TOOLS.map(([id, icon, tip]) => `<button type="button" class="pc-tool${id === "cursor" ? " on" : ""}" data-tool="${id}" title="${esc(tip)}">${icon}</button>`).join("")}
@@ -368,7 +368,7 @@
   }
   function footNote(r, feed) {
     const src = feed === "binance" ? "Binance public market data over WebSocket (no key)."
-      : `CNBC's quote and chart service (unofficial, no key), polled every 15 s${r.us && FH.key() ? "; Finnhub trade ticks with your key on intraday intervals" : r.us ? "; add a free Finnhub key (⚙) for tick-by-tick updates" : ""}. Bars include pre- and post-market sessions where available.`;
+      : `CNBC's quote and chart service (unofficial, no key), polled every 15 s${r.us && FH.key() ? "; Finnhub trade ticks with your key on intraday intervals" : r.us ? "; add a free Finnhub key in the settings for tick-by-tick updates" : ""}. Bars include pre- and post-market sessions where available.`;
     return `${src} Indicators are computed in your browser with TradingView's formulas and stay as you set them ${mq("live-studies")}. Drawings are saved per symbol in this browser.
       Charting by <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener noreferrer">TradingView Lightweight Charts</a>.`;
   }
@@ -562,7 +562,7 @@
         ${chg === null ? "" : `<b class="${chg >= 0 ? "pos" : "neg"}">${chg >= 0 ? "+" : ""}${(chg * 100).toFixed(2)}%</b>`}${b.volume ? ` Vol <b>${Math.round(b.volume).toLocaleString()}</b>` : ""}</span></div>`);
       for (const cmp of computed) {
         const { inst, def, out } = cmp;
-        const btns = `<button data-act="hide" data-uid="${inst.uid}" title="${inst.hidden ? "Show" : "Hide"}">${inst.hidden ? "◌" : "◉"}</button><button data-act="edit" data-uid="${inst.uid}" title="Settings">⚙</button><button data-act="del" data-uid="${inst.uid}" title="Remove">✕</button>`;
+        const btns = `<button data-act="hide" data-uid="${inst.uid}" title="${inst.hidden ? "Show" : "Hide"}">${inst.hidden ? "◌" : "◉"}</button><button data-act="edit" data-uid="${inst.uid}" title="Settings">${icon("gear")}</button><button data-act="del" data-uid="${inst.uid}" title="Remove">✕</button>`;
         if (cmp.skipped) { add(0, `<div class="pc-leg off">${esc(def ? def.label(inst.params) : inst.id)} <i>needs data this symbol doesn't have</i> ${btns}</div>`); continue; }
         const vals = out.segments ? [`<span style="color:${out.segments.up[i] ? c.good : c.bad}">${fmtNum(out.segments.values[i], ref)}</span>`]
           : out.lines.map((ln, k) => `<span style="color:${inst.colors[k] || colorOf(ln.color)}">${fmtNum(ln.values[i], def.kind === "pane" ? ln.values[i] : ref)}</span>`);
@@ -630,7 +630,7 @@
         const dx = b.x - a.x, dy = b.y - a.y, k = dx === 0 ? 1 : (W - a.x) / dx;
         return hit(line(a.x, a.y, dx >= 0 ? a.x + dx * Math.max(k, 1) : b.x, dx >= 0 ? a.y + dy * Math.max(k, 1) : b.y));
       }
-      if (dw.type === "rect") return hit(`<rect x="${Math.min(a.x, b.x)}" y="${Math.min(a.y, b.y)}" width="${Math.abs(b.x - a.x)}" height="${Math.abs(b.y - a.y)}" fill="${withAlpha(col.startsWith("#") ? col : "#2a78d6", 0.1)}" stroke="${col}" stroke-width="1.4"/>`);
+      if (dw.type === "rect") return hit(`<rect x="${Math.min(a.x, b.x)}" y="${Math.min(a.y, b.y)}" width="${Math.abs(b.x - a.x)}" height="${Math.abs(b.y - a.y)}" fill="${withAlpha(col.startsWith("#") ? col : "#1478a6", 0.1)}" stroke="${col}" stroke-width="1.4"/>`);
       if (dw.type === "fib") {
         const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x);
         return hit(FIB.map((lv) => {
@@ -804,7 +804,7 @@
     function modal(title, body, onMount) {
       const back = document.createElement("div");
       back.className = "modal-back open";
-      back.innerHTML = `<div class="modal pc-modal" role="dialog" aria-modal="true"><div class="row" style="margin:0 0 8px;justify-content:space-between"><h2 style="margin:0">${esc(title)}</h2><button class="btn" data-close>✕</button></div>${body}</div>`;
+      back.innerHTML = `<div class="modal pc-modal" role="dialog" aria-modal="true"><div class="row" style="margin:0 0 8px;justify-content:space-between"><h2 style="margin:0">${esc(title)}</h2><button class="btn" data-close aria-label="Close">${icon("close")}</button></div>${body}</div>`;
       document.body.appendChild(back);
       const close = () => back.remove();
       back.addEventListener("click", (e) => { if (e.target === back || e.target.closest("[data-close]")) close(); });
@@ -832,7 +832,7 @@
       modal("Indicators", `
         <div class="subtabs" style="margin-top:0"><button type="button" data-tab="studies"${tab === "studies" ? ' class="on"' : ""}>Indicators</button><button type="button" data-tab="books"${tab === "books" ? ' class="on"' : ""}>Investor playbooks</button></div>
         <div data-pane="studies"${tab === "studies" ? "" : " hidden"}><input type="search" class="pc-isearch" placeholder="Search indicators" autocomplete="off"><div class="pc-list"></div>
-          <p class="caption">Click to add; add the same indicator several times with different settings. Change settings with ⚙ in the chart legend.</p></div>
+          <p class="caption">Click to add; add the same indicator several times with different settings. Change settings from the chart legend.</p></div>
         <div data-pane="books"${tab === "books" ? "" : " hidden"}><p class="caption">The indicators these traders and investors are known for, from their books and interviews, with their published settings. Applying a playbook replaces the chart's indicators and switches to its usual interval.</p>${booksHtml}</div>`,
       (m, close) => {
         const list = $(".pc-list", m), input = $(".pc-isearch", m);
@@ -875,7 +875,7 @@
         <div class="params">${def.params.map(field).join("") || '<p class="muted">No inputs.</p>'}</div>
         ${lines.length ? `<h3 style="margin-top:14px">Style</h3><div class="params">${lines.map((ln, k) => {
           const col = inst.colors[k] || colorOf(ln.color);
-          return `<label>${esc(ln.name)}<input type="color" data-c="${k}" value="${/^#[0-9a-f]{6}$/i.test(col) ? col : "#2a78d6"}"></label>`; }).join("")}</div>` : ""}
+          return `<label>${esc(ln.name)}<input type="color" data-c="${k}" value="${/^#[0-9a-f]{6}$/i.test(col) ? col : "#1478a6"}"></label>`; }).join("")}</div>` : ""}
         <div class="row"><button class="btn primary" data-ok>Apply</button><button class="btn" data-reset>Defaults</button></div>`,
       (m, close) => {
         $("[data-ok]", m).addEventListener("click", () => {
@@ -930,7 +930,7 @@
     if (!box) { box = document.createElement("div"); box.id = "toasts"; box.setAttribute("role", "status"); document.body.appendChild(box); }
     const t = document.createElement("div");
     t.className = "toast";
-    t.innerHTML = `<span>${esc(text)}</span><button type="button" aria-label="Dismiss">✕</button>`;
+    t.innerHTML = `<span>${esc(text)}</span><button type="button" aria-label="Dismiss">${icon("close")}</button>`;
     t.querySelector("button").addEventListener("click", () => t.remove());
     box.appendChild(t);
     setTimeout(() => t.remove(), 20000);

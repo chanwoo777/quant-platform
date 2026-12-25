@@ -40,7 +40,7 @@
     return `<div class="controls">
         <div class="control"><span class="label">Stock A</span><div id="pr-a">${searchBox(`A: ${S.syms[0]}`)}</div></div>
         <div class="control"><span class="label">Stock B</span><div id="pr-b">${searchBox(`B: ${S.syms[1]}`)}</div></div>
-        <button class="btn" type="button" id="pr-swap" title="Swap A and B">⇄ Swap</button>
+        <button class="btn" type="button" id="pr-swap" title="Swap A and B">${icon("swap")} <span>Swap</span></button>
       </div>
       <div class="controls" style="margin-top:0">
         <div class="control"><span class="label">Method ${mq("pairs")}</span>${chips("method", [["distance", "Distance (Lecture 7)"], ["coint", "Cointegration (z-score)"]], S.method, false)}</div>
@@ -78,8 +78,10 @@
       sel.innerHTML = sectors.map((s) => `<option${s === "Communication Services" ? " selected" : ""}>${esc(s)}</option>`).join("");
       $("#pf-run", root).addEventListener("click", () => finder(root, sel.value));
     }
-    await run(root);
+    await safeRun(root);
   }
+  /** A price that didn't load leaves the controls on the page: another pair may still work. */
+  const safeRun = (root) => run(root).catch((e) => { console.error(e); const out = $("#pr-out", root); if (out) out.innerHTML = errorBox(e.message, () => safeRun(root)); });
 
   function bindControls(root) {
     const box = $("#pr-controls", root);
@@ -103,7 +105,7 @@
   function redraw(root) {
     $("#pr-controls", root).innerHTML = controls();
     bindControls(root);
-    run(root).catch((e) => { console.error(e); $("#pr-out", root).innerHTML = errorBox(e.message, () => run(root)); });
+    safeRun(root);
   }
 
   async function run(root) {

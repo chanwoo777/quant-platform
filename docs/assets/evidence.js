@@ -1,0 +1,109 @@
+/* Case study (#/case-study): the question, the rules fixed beforehand, every result (good and bad) and what the site
+ * does because of them. All numbers come from the published data: data/model.json carries research/results.json, and
+ * data/signals.json the results of the chart methods. The test and its amendments are in research/PROTOCOL.md.
+ */
+(function () {
+  "use strict";
+  const REPO = "https://github.com/chanwoo777/quant-platform/blob/main/research/";
+  const MODELS = { avg21: "Average of the last month", avg63: "Average of the last three months", ewma94: "RiskMetrics (0.94)", "log-HAR": "log-HAR",
+    chronos3: "Chronos-3 mini", "HAR+chronos3": "log-HAR and Chronos-3 averaged" };
+  const PERIODS = { development: "Choosing years, 2010 to 2017", "hold-out": "Test years, 2018 to 2026", clean: "After the model's training ended, January 2025 on" };
+  const name = (k) => tr(MODELS[k] || k);
+  const code = (f, label) => `<a href="${REPO}${f}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+  const sig = (t) => (Math.abs(t) >= 1.96 ? "clear" : "could be luck");
+
+  function volTable(rows, h) {
+    const R = rows.filter((r) => r.horizon === h), models = [...new Set(R.map((r) => r.model))];
+    const at = (m, p) => R.find((r) => r.model === m && r.period === p);
+    const base = (p) => at("log-HAR", p).qlike;
+    models.sort((a, b) => at(a, "hold-out").qlike - at(b, "hold-out").qlike);
+    const cell = (p) => (m) => { const r = at(m, p); if (!r) return "–"; const g = r.qlike / base(p) - 1;
+      return `${num(r.qlike, 4)}${m === "log-HAR" ? "" : ` <span class="muted">${g > 0 ? "+" : "−"}${Math.abs(g * 100).toFixed(1)}%</span>`}`; };
+    return table([{ h: "Forecast", f: (m) => `<b>${esc(name(m))}</b>` }, ...Object.entries(PERIODS).map(([p, l]) => ({ h: l, r: 1, f: cell(p) })),
+      { h: "Difference from log-HAR, test years", f: (m) => { const r = at(m, "hold-out"); return m === "log-HAR" ? "–" : `t = ${num(r.dm_vs_har, 1)} <span class="muted">${esc(tr(sig(r.dm_vs_har)))}</span>`; } }], models, { cards: true });
+  }
+
+  function allocPlot(el, A) {
+    const c = pal(), rows = A.rows, best = (m) => m === A.chosen;
+    const group = (f, label, color, size) => { const R = rows.filter(f); return { type: "scatter", mode: "markers", name: label, x: R.map((r) => r.dev.sharpe), y: R.map((r) => r.hold.sharpe), text: R.map((r) => tr(r.method)),
+      marker: { color, size, line: { color: c.surface || c.bg, width: 2 } }, hovertemplate: "%{text}<br>%{x:.2f} → %{y:.2f}<extra></extra>" }; };
+    const all = rows.flatMap((r) => [r.dev.sharpe, r.hold.sharpe]), lo = Math.min(0, ...all) - 0.05, hi = Math.max(...all) + 0.08;
+    const bench = (m) => m === "Equal weight" || m === "60/40";
+    plot(el, [{ type: "scatter", mode: "lines", x: [lo, hi], y: [lo, hi], line: { color: c.muted, width: 1, dash: "dot" }, name: "Same in both periods", hoverinfo: "skip" },
+      group((r) => !best(r.method) && !bench(r.method), "Other methods tried", c.series[0], 10), group((r) => bench(r.method) && !best(r.method), "Simple benchmarks", c.series[1], 12), group((r) => best(r.method), "Chosen before the test", c.series[4], 14)],
+    layout(400, { hovermode: "closest", xaxis: { title: { text: tr("Sharpe ratio in the choosing years") }, range: [lo, hi], zeroline: false, gridcolor: c.grid, tickfont: { color: c.muted } },
+      yaxis: yaxis({ title: { text: tr("Sharpe ratio in the test years") }, range: [lo, hi] }) }));
+  }
+
+  async function view(el) {
+    const [d, s] = await Promise.all([load("model.json").catch(() => null), load("signals.json").catch(() => null)]);
+    if (!d || !d.study || !d.study.volatility.rows.length) { el.innerHTML = '<h1>Case study</h1><div class="unavail">The case study appears after the next nightly update.</div>'; return; }
+    const V = d.study.volatility, A = d.study.allocation, H = V.rows.filter((r) => r.horizon === 21 && r.period === "hold-out");
+    const q = (m, p = "hold-out") => (V.rows.find((r) => r.horizon === 21 && r.period === p && r.model === m) || {}).qlike;
+    const chosen = A.rows.find((r) => r.method === A.chosen), eq = A.rows.find((r) => r.method === "Equal weight"), mix = A.rows.find((r) => r.method === "60/40");
+    const byDev = [...A.rows].sort((a, b) => b.dev.sharpe - a.dev.sharpe), byHold = [...A.rows].sort((a, b) => b.hold.sharpe - a.hold.sharpe);
+    const rank = byHold.findIndex((r) => r.method === A.chosen) + 1, sure = (g) => g[1] > 0 || g[2] < 0;
+    const usesNew = /chronos3/.test(V.chosen), better = 1 - q(V.chosen) / q("avg21");
+    const M = s ? Q.SIGNAL_METHODS.map((m) => ({ name: m.name, r: (s.methods[m.id] || {}).results })).filter((x) => x.r) : [];
+    const spread = 1 - Math.min(...H.map((r) => r.qlike)) / q("log-HAR");
+    const st = V.site;
+    el.innerHTML = `<h1>Can a newer model build a better portfolio?</h1>
+      <p class="lede" style="max-width:70ch">This project tested a pretrained model from December 2026 against much older methods, then ${A.tried} ways to share money between twelve funds. The rules were written down before any result was seen, and everything that was tried is on this page.</p>
+      <div class="grid g3">
+        ${kpi("Risk can be forecast", `${pct(better, 0, false)}`, "smaller error than last month's average, test years", "How much lower the chosen forecast's average QLIKE loss was, 2018 to 2026")}
+        ${kpi("The newer model", usesNew ? "Kept" : "Not kept", usesNew ? "the average with it won in every period" : "it did not pass the rule set beforehand")}
+        ${kpi("The chosen portfolio", `${rank} / ${A.rows.length}`, "its rank in the test years, by return for risk", "Rank by Sharpe ratio among every method tried, 2018 to 2026")}
+      </div>
+
+      <h2>The rules came first</h2>
+      <p style="max-width:72ch">With enough tries, something always looks good on old data. So the data, the methods, the yardsticks and the rule for picking a winner were ${code("PROTOCOL.md", "written down and saved publicly")} before the first run. Methods were chosen on the years to 2017. The years from 2018 were looked at once.</p>
+
+      <h2>Part 1: how far will prices swing? ${mq("forecast-risk")}</h2>
+      <p style="max-width:72ch">Six forecasts of the next month's swings, on 29 funds and 60 large US stocks. The score is QLIKE, a standard loss for volatility forecasts. Lower is better, and it punishes underestimating risk more than overestimating it.</p>
+      ${volTable(V.rows, 21)}
+      <p class="caption"><span>Percentages compare each forecast with log-HAR.</span> <span>A t value beyond ±2 is unlikely to be luck; a negative one favours the forecast in that row.</span></p>
+      <p style="max-width:72ch"><span>${`Lowest error in the choosing years: ${esc(name(V.dev_best))}.`}</span> <span>${usesNew
+    ? "It also beat log-HAR alone in the test years and in the stretch after the newer model's training data ended, so by the rule it is used for the study."
+    : V.dev_best === V.chosen ? "That is the forecast the study uses." : "But it did not beat log-HAR alone in every later stretch, as the rule required, so the study uses log-HAR."}</span>
+        <span>${`The best forecast in the test years was ${pct(Math.max(0, spread), 1, false)} better than log-HAR, a formula from 2009.`}</span></p>
+      <details><summary>The same table for the next week</summary>${volTable(V.rows, 5)}</details>
+
+      <h2>Part 2: does a better forecast make a better portfolio? ${mq("model-portfolio")}</h2>
+      <p style="max-width:72ch">${A.tried} ways to divide money between twelve broad funds, rebalanced monthly, with trading costs. Each dot is one method. Dots above the dotted line did better in the test years than in the years used to choose; dots below did worse.</p>
+      <div class="chart" id="ev-alloc" style="min-height:400px"></div>
+      <details><summary>All results as a table</summary>${table([{ h: "Method", f: (r) => (r.method === A.chosen ? `<b>${esc(tr(r.method))}</b> <span class="badge">${esc(tr("chosen"))}</span>` : esc(tr(r.method))) },
+    { h: "Sharpe, choosing years", r: 1, f: (r) => num(r.dev.sharpe, 2) }, { h: "Sharpe, test years", r: 1, f: (r) => num(r.hold.sharpe, 2) }, { h: "Return a year, test years", r: 1, f: (r) => signed(r.hold.cagr, 1) },
+    { h: "Swing a year, test years", r: 1, f: (r) => pct(r.hold.vol, 1, false) }, { h: "Worst fall, test years", r: 1, f: (r) => pct(r.hold.max_dd, 0) }], byDev, { cards: true })}</details>
+      <p style="max-width:72ch"><span>${`The method with the best score in the choosing years was ${esc(tr(A.chosen))}. In the test years it came ${rank} of ${A.rows.length}: a Sharpe ratio of ${num(chosen.hold.sharpe, 2)}, against ${num(eq.hold.sharpe, 2)} for equal weight and ${num(mix.hold.sharpe, 2)} for 60/40.`}</span>
+        <span>${sure(A.gap.equal) ? (A.gap.equal[0] > 0 ? "Its lead over equal weight is larger than luck would usually give." : "It trailed equal weight by more than luck would usually give.")
+    : `The gap to equal weight could be luck: the plausible range runs from ${num(A.gap.equal[1], 2)} to ${num(A.gap.equal[2], 2)}.`}</span></p>
+      <p><a href="#/model">See the portfolio this rule holds now</a></p>
+
+      ${M.length ? `<h2>Part 3: do chart signals work? ${mq("signal-results")}</h2>
+      <p style="max-width:72ch"><span>${`The site also runs ${M.length} popular chart methods every night. Over ${M.reduce((t, x) => t + x.r.trades, 0).toLocaleString("en-US")} finished trades after costs, the typical trade lost money in ${M.filter((x) => x.r.median < 0).length} of ${M.length}.`}</span>
+        <span>${`${M.filter((x) => x.r.mean > x.r.index_mean).length} of ${M.length} had an average above the S&P 500's over the same days.`}</span> <a href="#/signals">All results and the forward record</a></p>` : ""}
+
+      <h2>What the site does because of this</h2>
+      <ul class="reasons">
+        <li>Every stock page leads with a forecast of risk, not of direction. Risk could be forecast; the chart methods' calls on direction mostly lost money.</li>
+        <li>The chart signals moved to their own page, with their results above the list.</li>
+        <li>The model portfolio is the one the rule picked, shown beside equal weight and 60/40, whichever is ahead.</li>
+        <li>From the day the rule was fixed, its results are recorded forward, where nobody can have fitted to them.</li>
+      </ul>
+      ${st ? `<p style="max-width:72ch"><span>${`The stock pages use a shorter version of log-HAR that needs only a year of prices. On 60 large stocks after 2018 its error was ${pct(1 - st.qlike21 / st.avg21, 0, false)} below last month's average, and its 90% ranges held ${pct(st.coverage, 0, false)} of outcomes.`}</span> <span>Small companies are an extrapolation: they were not in the test.</span></p>` : ""}
+
+      <h2>What this can't tell you</h2>
+      <ul class="reasons">
+        <li>The 60 stocks are large companies that still exist, which makes the past look kinder than it was.</li>
+        <li>Nine test years hold only a few crises. One different decade could reorder the table.</li>
+        <li>The newer model's makers do not say whether market prices were in its training data, so its results before 2025 may flatter it.</li>
+        <li>Taxes, and the gap between buying and selling prices beyond 0.1%, are left out.</li>
+      </ul>
+
+      <h2>Check it yourself</h2>
+      <p style="max-width:72ch">${code("PROTOCOL.md", "The rules and results")} · ${code("vol_study.py", "Volatility test")} · ${code("alloc_study.py", "Allocation test")} · ${code("short_history.py", "Stock-page risk model")} · ${code("results.json", "All numbers")}</p>
+      ${riskNote()}`;
+    allocPlot($("#ev-alloc", el), A);
+  }
+  window.EVIDENCE = { view };
+})();

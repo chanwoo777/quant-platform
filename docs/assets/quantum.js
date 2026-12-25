@@ -335,7 +335,7 @@
   // Page. Uses app.js's shared helpers (load, esc, kpi, table, plot, layout, pal, ...).
   // ==============================================================================================
   const SIM = "Simulated on a classical computer — educational, not a trading signal";
-  const simTag = () => `<span class="q-sim" title="No quantum hardware was used">⚛ ${SIM}</span>`;
+  const simTag = () => `<span class="q-sim" title="No quantum hardware was used">${SIM}</span>`;
   const SECTIONS = [];  // {id, n, title, html(ctx), init(root, ctx)} in page order
   const timers = [];  // stop functions for animations, run when the visitor leaves the page
 
@@ -708,7 +708,7 @@
       const c = pal(), xs = mc.path.map((p) => p.n);
       plot($("#op-conv", sec), [
         { x: xs, y: mc.path.map((p) => p.price + p.half), mode: "lines", line: { width: 0 }, showlegend: false, hoverinfo: "skip" },
-        { x: xs, y: mc.path.map((p) => p.price - p.half), mode: "lines", line: { width: 0 }, fill: "tonexty", fillcolor: "rgba(42,120,214,0.15)", name: "95% interval", hoverinfo: "skip" },
+        { x: xs, y: mc.path.map((p) => p.price - p.half), mode: "lines", line: { width: 0 }, fill: "tonexty", fillcolor: "rgba(20,120,166,0.15)", name: "95% interval", hoverinfo: "skip" },
         { x: xs, y: mc.path.map((p) => p.price), mode: "lines+markers", name: "Monte Carlo estimate", line: { color: c.series[0], width: 2 }, hovertemplate: "%{x:,} paths: %{y:.3f}<extra></extra>" },
         { x: [xs[0], xs[xs.length - 1]], y: [bs.price, bs.price], mode: "lines", name: "Black-Scholes", line: { color: c.ink, width: 1.5, dash: "dash" }, hovertemplate: "%{y:.3f}<extra>Black-Scholes</extra>" },
       ], layout(300, { hovermode: "closest", xaxis: { type: "log", title: { text: "Paths", font: { size: 11 } }, showgrid: false, linecolor: c.axis, tickfont: { color: c.muted } },
@@ -990,7 +990,7 @@
 
     const matrixTable = (Q, syms) => {
       const maxAbs = Math.max(...Q.flat().map(Math.abs)) || 1;
-      const color = (v) => `background:${v < 0 ? `rgba(227,73,72,${(0.5 * Math.abs(v)) / maxAbs})` : `rgba(42,120,214,${(0.5 * v) / maxAbs})`}`;
+      const color = (v) => `background:${v < 0 ? `rgba(208,86,31,${(0.5 * Math.abs(v)) / maxAbs})` : `rgba(20,120,166,${(0.5 * v) / maxAbs})`}`;
       return `<div class="table-wrap q-matrix"><table><thead><tr><th>Q</th>${syms.map((s) => `<th class="r">${esc(s)}</th>`).join("")}</tr></thead><tbody>
         ${Q.map((row, i) => `<tr><th>${esc(syms[i])}</th>${row.map((v) => `<td class="r" style="${color(v)}">${num(v, 4)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
         <p class="caption">Diagonal: each stock's own risk and return, plus the penalty's −2K·P + P. Off the diagonal: covariances plus P. Red is negative, blue positive.</p>`;
@@ -1253,7 +1253,7 @@
       <h1>Quantum computing for investors</h1>
       <p class="soft q-lede">How quantum algorithms work, explained from zero, and where they might one day help with stocks: pricing options,
         measuring risk and choosing portfolios. Every quantum result sits next to the classical method it would have to beat.</p>
-      <div class="q-banner">⚛ Every quantum number on this page comes from a simulator: Qiskit, run nightly on an ordinary PC, or a small simulator
+      <div class="q-banner">Every quantum number on this page comes from a simulator: Qiskit, run nightly on an ordinary PC, or a small simulator
         in your browser. No quantum hardware is used. <b>${SIM}.</b></div>
       <nav class="q-toc" aria-label="Sections">${SECTIONS.map((s) => `<button type="button" class="chip" data-go="${s.id}">${s.n} · ${esc(s.title)}</button>`).join("")}</nav>
       ${SECTIONS.map((s) => { const src = SECTION_SOURCES[s.id];

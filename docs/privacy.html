@@ -13,7 +13,7 @@
 <link rel="icon" href="assets/icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
-<meta name="theme-color" content="#2a78d6">
+<meta name="theme-color" content="#0b2636">
 <script src="assets/boot.js"></script>
 <link rel="stylesheet" href="assets/app.css">
 <style>
@@ -36,7 +36,7 @@
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Free Quant Platform: screen, compare and stress-test stocks">
+<meta property="og:image:alt" content="Free Quant Platform: risk forecasts, tested ideas and honest results">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Privacy and data sources · Free Quant Platform">
 <meta name="twitter:description" content="Free stock, ETF and crypto research built only on free data. Research and education only.">
@@ -46,12 +46,12 @@
 <body>
 <header class="top">
   <div class="wrap bar">
-    <a class="brand" href="./#/global" aria-label="Free Quant Platform home">
-      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#2a78d6"/><path d="M6 22l6-7 5 4 9-11" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <a class="brand" href="./#/start" aria-label="Free Quant Platform home">
+      <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><path d="M2 9h28v19H2z" fill="#6fb5d4"/><path d="M2 14l7 4 6-3 7 7 8-6v12H2z" fill="#2c7fa8"/><path d="M2 21l8 3 6-2 7 4 7-3v5H2z" fill="#e9f3f8"/><path d="M2 9h28" stroke="#ff9ad0" stroke-width="2.4"/></svg>
       <span>Free Quant Platform</span>
     </a>
     <nav class="tabs" aria-label="Pages">
-      <a href="./#/global">Dashboard</a>
+      <a href="./#/start">Today</a>
       <a href="about.html">About</a>
       <a href="privacy.html" class="on">Privacy and data</a>
       <a href="https://github.com/chanwoo777/quant-platform" rel="noopener noreferrer" title="The full source code on GitHub">View the code</a>
@@ -65,7 +65,7 @@
 
 <main class="wrap policy">
   <h1>Privacy and data sources</h1>
-  <p class="caption">Last updated 29 October 2026.</p>
+  <p class="caption">Last updated 26 December 2026.</p>
 
   <div class="summary">
     <div class="card"><h3>No accounts, no tracking</h3><p>No sign-up, cookies, analytics, ads or tracking pixels. The site never asks for a password or card details, and sells nothing.</p></div>
@@ -82,10 +82,9 @@
     <thead><tr><th>Stored item</th><th>What it holds</th><th>Used by</th></tr></thead>
     <tbody>
       <tr><td><code>theme</code>, <code>lang</code></td><td>Light or dark mode, and English or Korean</td><td>Every page</td></tr>
-      <tr><td><code>visited</code></td><td>That you have been here before, so the first visit opens Start here</td><td>Every page</td></tr>
       <tr><td><code>watchlist</code>, <code>saved</code></td><td>The symbols on your watchlist (<code>saved</code> is from an older version)</td><td>Global, Markets</td></tr>
       <tr><td><code>ticker</code>, <code>stockIndicators</code></td><td>The last stock you opened and the indicators you turned on</td><td>Stock, Financials, Markets</td></tr>
-      <tr><td><code>finnhubKey</code></td><td>Your Finnhub API key, only if you saved one in ⚙ settings: in session storage until you close the tab,
+      <tr><td><code>finnhubKey</code></td><td>Your Finnhub API key, only if you saved one in the settings: in session storage until you close the tab,
         or in local storage if you ticked "Remember on this device"</td><td>Live, Financials</td></tr>
       <tr><td><code>liveSymbol</code>, <code>pc:type</code>, <code>pc:studies</code>, <code>pc:interval:…</code>, <code>pc:legendFolded</code>, <code>pc:draw:…</code></td>
         <td>The live chart's symbol, chart type, indicators, intervals, legend and your drawings per symbol</td><td>Live</td></tr>
@@ -99,10 +98,11 @@
   <p class="caption">The same button is at the bottom of every dashboard page ("Clear my saved data"). Your browser's own "clear site data" setting
     removes everything too.</p>
 
+  <p>Stock pages also have a link that opens the same symbol on TradingView in a new tab. Nothing is sent there unless you click it.</p>
   <h3 style="margin-top:22px">Your Finnhub key</h3>
   <p>The optional Finnhub key is a password-like credential for your own free Finnhub account. It is kept only in this browser and sent only to
     finnhub.io, never to this project or to GitHub. Unless you tick "Remember on this device", it is forgotten when you close the tab; don't tick
-    that box on a shared computer. You can remove it in ⚙ settings or with the button above, and revoke it in your Finnhub account at any time.</p>
+    that box on a shared computer. You can remove it in the settings or with the button above, and revoke it in your Finnhub account at any time.</p>
 
   <h2>Which services your browser contacts</h2>
   <p>Like any website, each service below receives your IP address and basic browser details when your browser contacts it, under its own privacy policy.</p>
@@ -174,7 +174,7 @@
 <footer class="site">
   <div class="wrap">
     <div class="disclaimer" role="note"><b>Research and education only, not investment advice.</b> Data may be delayed or wrong. Past performance does not predict future results.</div>
-    <div><a href="./#/global">Dashboard</a> · <a href="about.html">About this project</a> · <a href="./#/methodology">Methodology</a> · <a href="./#/status">Data status</a> · <a href="https://github.com/chanwoo777/quant-platform/issues/new/choose" rel="noopener noreferrer">Suggest a feature / report a bug</a> · <a href="https://github.com/chanwoo777/quant-platform" rel="noopener noreferrer">View the code on GitHub</a></div>
+    <div><a href="./#/start">Today</a> · <a href="about.html">About this project</a> · <a href="./#/methodology">Methodology</a> · <a href="./#/status">Data status</a> · <a href="https://github.com/chanwoo777/quant-platform/issues/new/choose" rel="noopener noreferrer">Suggest a feature / report a bug</a> · <a href="https://github.com/chanwoo777/quant-platform" rel="noopener noreferrer">View the code on GitHub</a></div>
   </div>
 </footer>
 

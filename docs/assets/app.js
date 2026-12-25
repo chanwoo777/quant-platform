@@ -34,7 +34,7 @@ const ASSET_V = (document.querySelector('meta[name="asset-version"]') || {}).con
 const PLOTLY_URL = "https://cdn.jsdelivr.net/npm/plotly.js-finance-dist-min@2.35.2/plotly-finance.min.js";
 // Subresource Integrity: the browser refuses the file if jsDelivr ever serves different bytes for this version.
 const PLOTLY_SRI = "sha384-KsNgLhXFbcwGkJtsvDe7JYwiZXVXe8STH+79eXVSy1QAvMAsVtRF+Y4lkr1lwRut";
-const MODULES = { live: "live.js", quantum: "quantum.js", research: "research.js", methodology: "methodology.js", trust: "trust.js", start: "start.js",
+const MODULES = { model: "model.js", evidence: "evidence.js", risk: "risk.js", live: "live.js", quantum: "quantum.js", research: "research.js", methodology: "methodology.js", trust: "trust.js", start: "start.js",
   pairs: "pairs.js", portfolio: "portfolio.js", credit: "credit.js", signals: "signals.js" };
 const scripts = new Map();
 function needScript(src, label, integrity) {
@@ -83,6 +83,24 @@ function money(x, d = 0) {
   }
   return sign + "$" + a.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 }
+/** Line icons (drawn here, so nothing depends on which symbols a device's font has). */
+const ICONS = { star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8L3.5 9.7l5.9-.8z"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
+  down: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', camera: '<path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.4"/>',
+  full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>', keys: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/>',
+  swap: '<path d="M4 8h14l-3-3M20 16H6l3 3"/>', warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.01"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>',
+  check: '<path d="M5 13l4 4L19 7"/>', out: '<path d="M14 5h5v5M19 5l-9 9M17 14v5H5V7h5"/>' };
+const icon = (name, solid) => `<svg class="ico" viewBox="0 0 24 24" fill="${solid ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+
+// --- forecast risk: one scale for the whole site (quant/universe/risk.py) ----------------------------
+const RISK_WORDS = ["Very low", "Low", "Medium", "High", "Very high"], RISK_EDGES = [0.1, 0.2, 0.3, 0.5];
+const riskBand = (v) => (ok(v) ? 1 + RISK_EDGES.filter((e) => v >= e).length : null);
+/** The forecast swing a year as a depth chip: "High 35%". */
+const riskChip = (v, words = true) => (ok(v) ? `<span class="depth b${riskBand(v)}" title="${esc(tr("Forecast price swing a year (one standard deviation). It says how far a price may move, not which way."))}">${words ? `<span>${RISK_WORDS[riskBand(v) - 1]}</span> ` : ""}<span>${pct(v, 0, false)}</span></span>` : "–");
+const riskKey = () => `<ul class="depth-key">${RISK_WORDS.map((w, i) => `<li><i style="background:var(--d${i + 1})"></i><span>${w}</span> <span>${i === 0 ? "under 10%" : i === 4 ? "50% or more" : `${[10, 20, 30][i - 1]}–${[20, 30, 50][i - 1]}%`}</span></li>`).join("")}</ul>`;
+/** The range a price should end in, 9 times out of 10, after `days` sessions: 1.645 standard deviations. */
+const riskRange = (px, v, days = 21) => { const w = 1.645 * v * Math.sqrt(days / 252); return [px * Math.exp(-w), px * Math.exp(w)]; };
+
 const tone = (x) => (!ok(x) ? "" : x > 0 ? "pos" : x < 0 ? "neg" : "");
 const toneMark = { bullish: "▲ bullish", bearish: "▼ bearish", neutral: "● neutral" };
 // The data keeps its codes (BUY / HOLD / AVOID); the page shows neutral words, never an instruction to trade.
@@ -96,7 +114,7 @@ const signed = (x, d = 2) => `<span class="${tone(x)}">${pct(x, d)}</span>`;
 const mq = (id) => `<a class="mq" href="#/methodology/${id}" title="How this is calculated" aria-label="How this is calculated">?</a>`;
 
 function kpi(label, value, sub = "", help = "", q = "") {
-  return `<div class="card kpi"><div class="label"${help ? ` title="${esc(help)}"` : ""}>${esc(label)}${help ? " ⓘ" : ""}${q ? mq(q) : ""}</div>
+  return `<div class="card kpi"><div class="label"${help ? ` title="${esc(help)}"` : ""}>${esc(label)}${help ? ` ${icon("info")}` : ""}${q ? mq(q) : ""}</div>
     <div class="value">${value}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
 }
 function bar(v, max = 100) {
@@ -127,8 +145,8 @@ function table(cols, rows, opts = {}) {
   if (!rows.length) return `<div class="empty">${esc(opts.empty || "Nothing to show.")}</div>`;
   const head = cols.map((c) => `<th class="${c.r ? "r" : ""}${c.sort ? " sortable" : ""}" ${c.sort ? `data-sort="${c.sort}"` : ""}>${esc(c.h)}${c.mark || ""}</th>`).join("");
   const body = rows.map((r, i) => `<tr class="${opts.click ? "clickable" : ""}${opts.rowClass ? " " + opts.rowClass(r) : ""}" data-i="${i}">${cols.map((c) =>
-    `<td class="${c.r ? "r" : ""}${c.cls ? " " + c.cls : ""}"${c.style ? ` style="${c.style(r)}"` : ""}>${c.f(r)}</td>`).join("")}</tr>`).join("");
-  return `<div class="table-wrap${opts.tall ? " tall" : ""}"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+    `<td class="${c.r ? "r" : ""}${c.cls ? " " + c.cls : ""}${c.wide ? " wide" : ""}"${c.style ? ` style="${c.style(r)}"` : ""}${opts.cards ? ` data-h="${esc(tr(c.h))}"` : ""}>${opts.cards ? `<span>${c.f(r)}</span>` : c.f(r)}</td>`).join("")}</tr>`).join("");
+  return `<div class="table-wrap${opts.tall ? " tall" : ""}"><table${opts.cards ? ' class="cards"' : ""}><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 // --- error states: every panel that can fail says why and offers to try again --------------------------
 const retries = new Map();
@@ -239,7 +257,7 @@ function fresh(...parts) {
   const tip = infos.map((i) => `${tr(i.label)}${i.provider && i.provider !== i.label ? ` · ${tr(i.provider)}` : ""}: ${i.asOf
     ? tr(`as of ${i.asOf}, ${i.age} ${i.calendar ? "days" : "weekdays"} old (expected ≤ ${i.expect})`) : tr("no data")} · ${tr(STATE_TEXT[i.state])}${i.error ? ` · ${tr(i.error)}` : ""}`).join("\n");
   // Translated here, so the page translator leaves the badge alone (translate="no"); data-src stays English for CSV headers.
-  return ` <a class="fresh ${state}" href="#/status" translate="no" data-src="${esc(src)}" data-asof="${esc(oldest || "")}" title="${esc(tip + "\n" + tr("Data status →"))}"><i aria-hidden="true">${{ green: "✓", amber: "!", red: "✕" }[state]}</i><span class="sr-only">${esc(tr(STATE_TEXT[state]))}: </span>${esc(names)} · ${oldest ? esc(I18N.localToken(oldest)) : esc(tr("missing"))}</a>`;
+  return ` <a class="fresh ${state}" href="#/status" translate="no" data-src="${esc(src)}" data-asof="${esc(oldest || "")}" title="${esc(tip + "\n" + tr("Data status →"))}"><i aria-hidden="true">${{ green: "✓", amber: "!", red: "×" }[state]}</i><span class="sr-only">${esc(tr(STATE_TEXT[state]))}: </span>${esc(names)} · ${oldest ? esc(I18N.localToken(oldest)) : esc(tr("missing"))}</a>`;
 }
 // Each route's default source, given to any panel heading the view didn't label itself (null: no data panels).
 const PAGE_SOURCES = { global: ["scores"], markets: ["deep-prices"], stock: ["scores"], financials: ["yahoo-fundamentals"], compare: ["scores"],
@@ -367,8 +385,8 @@ function addDownloads(root) {
     if (el.parentElement.closest(".table-wrap, [data-csv]")) return;
     const prev = el.previousElementSibling;
     if (prev && prev.classList.contains("dl-row")) return;
-    const png = el.classList.contains("js-plotly-plot") ? '<button type="button" class="dl" data-png title="Download this chart as a PNG image, marked with the site and the as-of date">⤓ PNG</button>' : "";
-    el.insertAdjacentHTML("beforebegin", `<div class="dl-row">${png}<button type="button" class="dl" title="Download this panel as CSV, with its source and as-of date">⤓ CSV</button></div>`);
+    const png = el.classList.contains("js-plotly-plot") ? '<button type="button" class="dl" data-png title="Download this chart as a PNG image, marked with the site and the as-of date">PNG</button>' : "";
+    el.insertAdjacentHTML("beforebegin", `<div class="dl-row">${png}<button type="button" class="dl" title="Download this panel as CSV, with its source and as-of date">CSV</button></div>`);
   });
 }
 document.addEventListener("click", (e) => {
@@ -395,10 +413,10 @@ const DQ_LABEL = { duplicate: "repeated rows", gap: "3+ missing sessions", negat
 /** A GitHub issue form, pre-filled (field ids from .github/ISSUE_TEMPLATE). */
 const issueLink = (template, fields = {}) => `https://github.com/chanwoo777/quant-platform/issues/new?${new URLSearchParams({ template, ...fields })}`;
 const dqCodes = (s) => (s ? String(s).split(",").filter(Boolean) : []);
-/** ⚠ next to a symbol whose series failed a check (outliers alone are only for review, so no mark). */
+/** A warning mark next to a symbol whose series failed a check (outliers alone are only for review, so no mark). */
 function dqMark(dq) {
   const codes = dqCodes(dq).filter((c) => c !== "outlier");
-  return codes.length ? ` <a class="dq" href="#/status" title="Data check failed: ${esc(codes.map((c) => DQ_LABEL[c] || c).join("; "))}. Numbers from this series may be wrong.">⚠</a>` : "";
+  return codes.length ? ` <a class="dq" href="#/status" title="Data check failed: ${esc(codes.map((c) => DQ_LABEL[c] || c).join("; "))}. Numbers from this series may be wrong.">${icon("warn")}</a>` : "";
 }
 function dqNote(dq) {
   const codes = dqCodes(dq);
@@ -411,20 +429,20 @@ function dqNote(dq) {
 
 // --- theme and charts -----------------------------------------------------------------------------
 const PAL = {
-  light: { ink: "#0b0b0b", ink2: "#52514e", muted: "#898781", grid: "#e1e0d9", axis: "#c3c2b7", surface: "#fcfcfb",
-    up: "#2a78d6", down: "#e34948", ma50: "#6250d6", ma200: "#1baf7a", good: "#0f7b3f", bad: "#c22f2e",
-    series: ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"] },
-  dark: { ink: "#f0efec", ink2: "#c3c2b7", muted: "#898781", grid: "#2c2c2a", axis: "#383835", surface: "#1a1a19",
-    up: "#3987e5", down: "#e66767", ma50: "#9085e9", ma200: "#199e70", good: "#4cc97f", bad: "#ef7c7b",
-    series: ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#9085e9", "#e66767"] },
+  light: { ink: "#0c1f2b", ink2: "#3a5060", muted: "#6d828f", grid: "#dbe6ec", axis: "#a9bcc7", surface: "#ffffff",
+    up: "#1478a6", down: "#d0561f", ma50: "#6757c9", ma200: "#0e8a6e", good: "#0b6e4f", bad: "#ad3418",
+    series: ["#1478a6", "#d0561f", "#0e8a6e", "#b8860b", "#a3126f", "#6757c9", "#4d6675", "#7a3b1d"] },
+  dark: { ink: "#e7f0f5", ink2: "#b6c8d2", muted: "#8fa6b3", grid: "#1d3643", axis: "#3a5866", surface: "#10222d",
+    up: "#3f9cc9", down: "#db6a3f", ma50: "#8b7de8", ma200: "#1f9e80", good: "#55cb9e", bad: "#f58f6e",
+    series: ["#3f9cc9", "#db6a3f", "#1f9e80", "#b98a1e", "#d2569f", "#8b7de8", "#8fa6b3", "#c98a6b"] },
 };
-const STANCE = { "Risk-On": "#0ca30c", Neutral: "#fab219", "Risk-Off": "#d03b3b" };
+const STANCE = { "Risk-On": "#0e8a6e", Neutral: "#b8860b", "Risk-Off": "#d0561f" };
 function isDark() {
   const t = document.documentElement.getAttribute("data-theme");
   return t ? t === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 const pal = () => (isDark() ? PAL.dark : PAL.light);
-const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+const FONT = 'Archivo, "QP Hangul", "Malgun Gothic", system-ui, sans-serif';
 
 function layout(height, extra = {}) {
   const c = pal();
@@ -543,6 +561,29 @@ async function symbolData(sym) {
   const rec = (await symbolBucket(sym))[sym];
   return rec ? { info: rec.i || {} } : null;
 }
+/** Where to look at a full chart when the price service won't answer: TradingView's own page for the listing. */
+function tradingViewUrl(sym) {
+  const [code, ex] = String(sym).split("."), v = { KS: "KRX", KQ: "KRX", T: "TSE", HK: "HKEX", L: "LSE", TW: "TWSE", NS: "NSE", AX: "ASX", TO: "TSX", DE: "XETR", PA: "EURONEXT", AS: "EURONEXT", SS: "SSE", SZ: "SZSE" }[ex];
+  if (/^\^/.test(sym) || (ex && !v)) return null;
+  const s = /-USD$/.test(sym) ? `${sym.replace(/-USD$/, "")}USD` : v ? `${v}:${ex === "HK" ? String(+code) : code}` : code.replace("-", ".");
+  return `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(s)}`;
+}
+/** Stands in for a chart whose prices couldn't load: last night's six-month line from the site's own data (the shape
+ * only: the site doesn't publish price history), with what went wrong, a retry and a link out. */
+function nightlyChart(sym, row, message) {
+  const tv = tradingViewUrl(sym), pts = row && row.sp, c = pal();
+  const actions = `${tv ? `<a class="btn q-small" href="${esc(tv)}" target="_blank" rel="noopener noreferrer"><span>Open on TradingView</span>&nbsp;${icon("out")}</a>` : ""}`;
+  if (!pts || pts.length < 2) return `${errorBox(message)}<p>${actions}</p>`;
+  const W = 900, H = 300, lo = Math.min(...pts), hi = Math.max(...pts), xy = pts.map((p, i) => [(i / (pts.length - 1)) * W, 14 + (1 - (p - lo) / (hi - lo || 1)) * (H - 28)]);
+  const line = xy.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" ");
+  return `<div class="panel" data-nightly>
+    <div style="display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;justify-content:space-between"><b>Last six months, from last night's data</b>
+      <span class="soft">${ok(row.px) ? `<span>last close</span> <b class="num">${num(row.px, row.px >= 1000 ? 0 : 2)} ${esc(row.cur || "")}</b> · ` : ""}<span>3 months</span> ${signed(row.r3m, 1)}</span></div>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:300px;margin:10px 0" role="img" aria-label="${esc(sym)}: ${esc(tr("the shape of the last six months, without a price scale"))}">
+      <polygon points="0,${H} ${line} ${W},${H}" fill="${c.up}" opacity="0.10"/><polyline points="${line}" fill="none" stroke="${c.up}" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>
+    <p class="caption">This shows the shape only, without a price scale or indicators, because the live price service didn't answer.</p>
+    ${errorBox(message)}<p style="margin:0">${actions}</p></div>`;
+}
 async function isDeep(sym) { return (await load("meta.json")).deep.some((t) => t.ticker === sym); }
 /** About two years of daily bars {dates, open, high, low, close, volume, values (= close), source}, loaded in
  * the visitor's browser from CNBC or Binance (live.js), since the site doesn't republish price history.
@@ -554,6 +595,35 @@ async function priceHistory(sym, opts) {
 }
 const ohlcv = (h) => ({ time: h.dates, open: h.open, high: h.high, low: h.low, close: h.close, volume: h.volume });
 const usTicker = (sym) => /^[A-Z][A-Z0-9-]{0,6}$/.test(sym) && !sym.endsWith("-USD");
+
+/** Forecast risk for one stock: the band, the month's range, and a position-size calculator that uses it. */
+function riskPanel(sym, px, v, cur) {
+  if (!ok(v)) return "";
+  const [lo, hi] = ok(px) ? riskRange(px, v) : [], d = (x) => num(x, x >= 1000 ? 0 : 2), down = 1 - Math.exp(-1.645 * v * Math.sqrt(21 / 252));
+  return `<div class="panel" id="risk-panel" data-vol="${v}">
+    <div class="grid g2">
+      <div><h2 style="margin-top:0" data-nofresh>Forecast risk ${mq("forecast-risk")}</h2>
+        <p style="font-size:1.05rem;margin:0 0 8px">${riskChip(v)}</p>
+        <p class="soft" style="margin:0">${ok(px) ? `<span>In about 9 months out of 10, a price at ${d(px)} should be between</span> <b class="num">${d(lo)}</b> <span>and</span> <b class="num">${d(hi)}</b> <span>${esc(cur || "")} a month from now.</span>` : ""}
+          <span>The model says how far the price may move, not which way.</span></p></div>
+      <div><h2 style="margin-top:0" data-nofresh>Size a position by its risk</h2>
+        <div class="controls" style="margin:0 0 8px"><div class="control"><label for="rk-acc">Portfolio value</label><input id="rk-acc" type="number" min="0" step="100" value="10000" style="width:130px"></div>
+          <div class="control"><label for="rk-loss">Largest loss to accept (%)</label><input id="rk-loss" type="number" min="0.1" max="100" step="0.5" value="1"></div></div>
+        <p class="soft" style="margin:0" id="rk-out" aria-live="polite" data-down="${down}"></p></div>
+    </div></div>`;
+}
+function bindRiskPanel(view) {
+  const out = $("#rk-out", view);
+  if (!out) return;
+  const calc = () => {
+    const acc = Number($("#rk-acc", view).value), loss = Number($("#rk-loss", view).value) / 100, down = Number(out.dataset.down);
+    if (!(acc > 0) || !(loss > 0)) { out.textContent = tr("Enter a portfolio value and a loss above zero."); return; }
+    const size = Math.min(acc, (acc * loss) / down);
+    out.innerHTML = `<span>${tr("A bad month (1 in 20) would take this price down about")}</span> <b>${pct(down, 0, false)}</b>. <span>${tr("To keep that loss near")}</span> <b class="num">${num(acc * loss, 0)}</b>, <span>${tr("the position would be about")}</span> <b class="num">${num(size, 0)}</b> <span>(${pct(size / acc, 0, false)} ${tr("of the portfolio")})</span>.`;
+  };
+  $("#rk-acc", view).addEventListener("input", calc); $("#rk-loss", view).addEventListener("input", calc);
+  calc();
+}
 
 // --- watchlist (per visitor, in this browser) -------------------------------------------------------
 let watchCache = null;
@@ -577,9 +647,10 @@ async function toggleWatch(sym) {
   window.dispatchEvent(new CustomEvent("watchchange", { detail: { sym, on: inWatch(sym) } }));
   return inWatch(sym);
 }
-/** ☆ / ★ toggle for any ticker, anywhere: one click handler (below) serves every star on the page. */
+const watchLabel = (on) => `${icon("star", on)} <span>${tr(on ? "In watchlist" : "Add to watchlist")}</span>`;
+/** Star toggle for any ticker, anywhere: one click handler (below) serves every star on the page. */
 const starBtn = (sym) => `<button type="button" class="star${inWatch(sym) ? " on" : ""}" data-star="${esc(sym)}" aria-pressed="${inWatch(sym)}"
-  title="Add ${esc(sym)} to or remove it from your watchlist (saved in this browser)" aria-label="Watchlist: ${esc(sym)}">${inWatch(sym) ? "★" : "☆"}</button>`;
+  title="Add ${esc(sym)} to or remove it from your watchlist (saved in this browser)" aria-label="Watchlist: ${esc(sym)}">${icon("star", inWatch(sym))}</button>`;
 document.addEventListener("click", async (e) => {  // capture phase, so a star inside a clickable row doesn't open the row
   const b = e.target.closest && e.target.closest("[data-star]");
   if (!b) return;
@@ -590,21 +661,21 @@ window.addEventListener("watchchange", (e) => {
   const { sym, on } = e.detail;
   document.querySelectorAll("[data-star]").forEach((x) => {
     if (x.dataset.star !== sym) return;
-    x.classList.toggle("on", on); x.textContent = on ? "★" : "☆"; x.setAttribute("aria-pressed", String(on));
+    x.classList.toggle("on", on); x.innerHTML = icon("star", on); x.setAttribute("aria-pressed", String(on));
   });
   document.querySelectorAll("[data-watch-panel]").forEach((p) => watchPanel(p));
 });
-/** The watchlist as a card: each name with its 1-day move, links to `route`, ★ to remove, export and import. */
+/** The watchlist as a card: each name with its 1-day move, links to `route`, star to remove, export and import. */
 async function watchPanel(el) {
   if (!el || !el.isConnected) return;
   const route = el.dataset.watchPanel || "stock", list = await watchlist();
   const rows = await Promise.all(list.map(async (s) => (await rowFor(s).catch(() => null)) || { s }));
   el.innerHTML = `<div class="card wl-panel">
-      <div class="wl-head"><h2 class="h3">Your watchlist ★</h2><span class="caption">${list.length} name${list.length === 1 ? "" : "s"}, saved in this browser</span>
+      <div class="wl-head"><h2 class="h3">Your watchlist</h2><span class="caption">${list.length} name${list.length === 1 ? "" : "s"}, saved in this browser</span>
         <span class="wl-actions"><button type="button" class="btn q-small" data-wl="export">Export JSON</button>
         <label class="btn q-small">Import JSON<input type="file" accept="application/json,.json" data-wl="import" hidden></label></span></div>
       <div class="wl-chips">${rows.length ? rows.map((r) => `<span class="wl-chip">${starBtn(r.s)}<a href="#/${route}/${encodeURIComponent(r.s)}"><b>${esc(r.s)}</b></a>
-        <span class="${tone(r.r1d)}">${ok(r.r1d) ? pct(r.r1d, 1) : ""}</span></span>`).join("") : '<span class="muted">Star any ticker (☆) to add it here.</span>'}</div>
+        <span class="${tone(r.r1d)}">${ok(r.r1d) ? pct(r.r1d, 1) : ""}</span></span>`).join("") : '<span class="muted">Star any ticker to add it here.</span>'}</div>
       <p class="caption wl-msg" aria-live="polite"></p></div>`;
   const msg = (t) => { $(".wl-msg", el).textContent = t; };
   $("[data-wl=export]", el).addEventListener("click", () => {
@@ -638,7 +709,7 @@ function bindBasket(sec, p, B, { min, max, weights = false, minBars = 130, onCha
   const draw = () => {
     $(`#${p}-chips`, sec).innerHTML = B.syms.map((s, i) => `<span class="chip q-chip"><b>${esc(s)}</b>${weights
       ? `<input type="number" class="q-w" data-i="${i}" value="${+(100 * B.w[i]).toFixed(1)}" min="0" max="100" step="1" aria-label="Weight of ${esc(s)}, percent">%` : ""}
-      <button type="button" data-rm="${i}" aria-label="Remove ${esc(s)}"${B.syms.length <= min ? " disabled" : ""}>✕</button></span>`).join("")
+      <button type="button" data-rm="${i}" aria-label="Remove ${esc(s)}"${B.syms.length <= min ? " disabled" : ""}>${icon("close")}</button></span>`).join("")
       + (weights ? `<button type="button" class="btn q-small" id="${p}-eq">Equal weights</button>` : "");
     sec.querySelectorAll(`#${p}-chips [data-rm]`).forEach((b) => b.addEventListener("click", () => {
       const i = Number(b.dataset.rm);
@@ -681,8 +752,9 @@ const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x))
 function matchSymbols(syms, q) {
   const Q = q.toUpperCase(), ql = q.toLowerCase(), out = [];
   for (const s of syms) {
-    const sym = s[0].toUpperCase(), name = (s[1] || "").toLowerCase();
-    const sc = sym === Q ? 0 : sym.startsWith(Q) ? 1 : sym.split(/[.\-]/)[0] === Q ? 1 : name.startsWith(ql) ? 2
+    const sym = s[0].toUpperCase(), name = (s[1] || "").toLowerCase(), ko = (s[4] || "").toLowerCase().replace(/\s/g, "");
+    const kq = ko ? ql.replace(/\s/g, "") : "";
+    const sc = sym === Q ? 0 : ko && ko === kq ? 0 : ko && ko.startsWith(kq) ? 1 : ko && ko.includes(kq) ? 3 : sym.startsWith(Q) ? 1 : sym.split(/[.\-]/)[0] === Q ? 1 : name.startsWith(ql) ? 2
       : name.includes(" " + ql) ? 3 : sym.includes(Q) ? 4 : name.includes(ql) ? 5 : -1;
     if (sc >= 0) out.push([sc, sym.length, s]);
   }
@@ -699,7 +771,7 @@ function bindSearch(root, onPick) {
   const close = () => { box.hidden = true; input.setAttribute("aria-expanded", "false"); };
   const draw = () => {
     box.innerHTML = items.length ? items.map((s, i) => `<div class="opt${i === active ? " on" : ""}" role="option" data-i="${i}">
-        <b>${esc(s[0])}</b>${raw(s[1] || "")}<em>${esc(CLASS_NAME[s[2]] || s[2])} · ${esc(s[3])}</em></div>`).join("")
+        <b>${esc(s[0])}</b>${raw(s[4] ? `${s[4]} · ${s[1] || ""}` : s[1] || "")}<em>${esc(CLASS_NAME[s[2]] || s[2])} · ${esc(s[3])}</em></div>`).join("")
       : `<div class="none">Not in the universe. Press Enter to look it up anyway.</div>`;
     box.hidden = false; input.setAttribute("aria-expanded", "true");
   };
@@ -747,7 +819,7 @@ const FH = {
   forget() { store.del("finnhubKey"); session.del("finnhubKey"); },
   async get(path, params = {}) {
     const key = FH.key();
-    if (!key) throw new Error("No Finnhub key: add one in ⚙ settings");
+    if (!key) throw new Error("No Finnhub key: add one in the settings");
     const r = await fetch(`https://finnhub.io/api/v1/${path}?${new URLSearchParams(Object.assign({}, params, { token: key }))}`, { signal: timeoutSignal(15000) });
     if (r.status === 401 || r.status === 403) throw new Error("Finnhub refused the request (invalid key, or this data needs a paid plan)");
     if (r.status === 429) throw new Error("Finnhub rate limit reached (60 calls a minute on the free plan); try again shortly");
@@ -759,58 +831,44 @@ const FH = {
 // ====================================================================================================
 // Global Overview
 // ====================================================================================================
-const G = { classes: new Set(["s", "e", "c"]), signals: new Set(), market: "", sector: "", q: "", min: 0, cap: "",
-  unusual: false, sort: "sc", dir: -1, page: 0, tab: "screener" };
+const G = { classes: new Set(["s"]), signals: new Set(), market: "", sector: "", q: "", min: 0, cap: "",
+  unusual: false, sort: "cap", dir: -1, page: 0, tab: "screener" };
 const PAGE = 50;
 const G_TABS = ["screener", "sectors", "movers", "watch"];
-const gDefaults = () => ({ classes: new Set(["s", "e", "c"]), signals: new Set(), market: "", sector: "", q: "", min: 0, cap: "", unusual: false,
-  sort: "sc", dir: -1, page: 0, tab: "screener", brief: "" });
+const gDefaults = () => ({ classes: new Set(["s"]), signals: new Set(), market: "", sector: "", q: "", min: 0, cap: "", unusual: false,
+  sort: "cap", dir: -1, page: 0, tab: "screener", brief: "" });
 function globalFromUrl(p) {
   if (!Object.keys(p).length) return;  // a plain #/global keeps this session's filters
   Object.assign(G, gDefaults());
   if (p.cls !== undefined) G.classes = new Set(Util.listParam(p.cls).filter((c) => ["s", "e", "c"].includes(c)));
   if (p.sig) G.signals = new Set(Util.listParam(p.sig).filter((s) => ["BUY", "HOLD", "AVOID"].includes(s)));
   Object.assign(G, { market: p.mkt || "", sector: p.sec || "", q: p.q || "", min: Util.numParam(p.min, 0, 0, 100), cap: Util.oneOf(p.cap, ["10", "100"], ""),
-    unusual: p.unu === "1", sort: Util.oneOf(p.sort, SCREEN_COLS.map((c) => c.sort).filter(Boolean), "sc"), dir: p.dir === "1" ? 1 : -1,
+    unusual: p.unu === "1", sort: Util.oneOf(p.sort, SCREEN_COLS.map((c) => c.sort).filter(Boolean), "cap"), dir: p.dir === "1" ? 1 : -1,
     page: Math.floor(Util.numParam(p.page, 1, 1, 1e4)) - 1, tab: Util.oneOf(p.tab, G_TABS, "screener"), brief: /^\d{4}-\d{2}-\d{2}$/.test(p.brief || "") ? p.brief : "" });
   GS.sector = p.hm || null;
 }
 function globalToUrl() {
   const cls = ["s", "e", "c"].filter((c) => G.classes.has(c));
-  setPageParams("global", { tab: G.tab === "screener" ? "" : G.tab, cls: cls.length === 3 ? "" : cls.join(",") || "none", sig: [...G.signals].join(","),
-    mkt: G.market, sec: G.sector, q: G.q, min: G.min || "", cap: G.cap, unu: G.unusual ? 1 : "", sort: G.sort === "sc" ? "" : G.sort, dir: G.dir === 1 ? 1 : "",
+  setPageParams("global", { tab: G.tab === "screener" ? "" : G.tab, cls: cls.join(",") === "s" ? "" : cls.join(",") || "none", sig: [...G.signals].join(","),
+    mkt: G.market, sec: G.sector, q: G.q, min: G.min || "", cap: G.cap, unu: G.unusual ? 1 : "", sort: G.sort === "cap" ? "" : G.sort, dir: G.dir === 1 ? 1 : "",
     page: G.page ? G.page + 1 : "", hm: G.tab === "sectors" ? GS.sector : "", brief: G.brief });
 }
 
 async function viewGlobal(view) {
-  const [meta, briefs] = await Promise.all([load("meta.json"), load("briefs.json").catch((e) => ({ error: e }))]);
+  const meta = await load("meta.json");
   const g = meta.global || await load("global.json");  // an export from before meta.global: the full file has the header too
   globalFromUrl(pageParams());
   G.asOf = { scored: g.scored_at, prices: meta.prices_as_of };
   await watchlist();
-  const regimes = g.regimes.map((r) => {
-    const color = { Bull: "good", Bear: "bad", Sideways: "warn" }[r.trend] || "";
-    return `<div class="card regime" title="${esc(`${r.regime} · ${r.index} ${num(r.level, 0)} · ${pct(r.drawdown_52w, 0)} from its 52-week high · as of ${r.as_of}`)}">
-      <div class="name">${esc(r.market)}</div>
-      <div class="line"><span class="badge ${color}">${esc(r.trend)}</span><span class="badge">${esc(r.volatility)}</span></div>
-      <div class="line"><span class="${tone(r.ret_1m)}">${pct(r.ret_1m)}</span> 1M · ${esc(r.stance)}</div></div>`;
-  }).join("");
   const counts = g.counts || { s: 0, e: 0, c: 0 };
 
   view.innerHTML = `
-    <h1>Global Overview</h1>
+    <h1>Screener</h1>
     <p class="caption">${counts.s.toLocaleString()} stocks ≥ $1B in 21 markets · ${counts.e.toLocaleString()} liquid US-listed ETFs ·
       ${counts.c.toLocaleString()} coins · scored ${esc(g.scored_at.slice(0, 16).replace("T", " "))} UTC. Click a row for its chart and the reasons behind its signal.
       ${SIGNAL_NOTE}</p>
     <p class="delay-note" role="note">Data delay: prices are the last daily closes from the nightly export, so they can be a day or more old, and sources can revise them. Not for trading.</p>
-    <div id="g-brief"></div>
-    <div id="g-watch" class="reserve-watch" data-watch-panel="stock"><div class="card wl-panel"><div class="loading small">Loading your watchlist…</div></div></div>
-    <h2>Market regimes ${mq("regimes-global")}${fresh("scores", "yahoo-prices")}</h2>
-    <div class="grid g6">${regimes}</div>
     <div id="g-rest" class="reserve-screener"><div class="loading">Loading the screener: every stock, ETF and coin…</div></div>`;
-  if (briefs.error) $("#g-brief", view).innerHTML = `<div class="card brief"><h2>Daily brief${fresh({ provider: "Nightly brief", error: briefs.error.message })}</h2><p class="soft">Not published tonight.</p></div>`;
-  else drawBrief($("#g-brief", view), briefs);
-  watchPanel($("#g-watch", view));
   const rows = await screenerRows();
   const rest = $("#g-rest", view);
   if (!rest) return;  // the visitor moved on while the screener loaded
@@ -830,7 +888,7 @@ async function viewGlobal(view) {
     </div>
     <div class="grid g4" id="g-kpis"></div>
     <div class="subtabs" id="g-tabs">
-      <button type="button" data-tab="screener">Screener</button><button type="button" data-tab="sectors">Sector heatmap</button><button type="button" data-tab="movers">Unusual movers today</button><button type="button" data-tab="watch">Watchlist ★</button>
+      <button type="button" data-tab="screener">Screener</button><button type="button" data-tab="sectors">Sector heatmap</button><button type="button" data-tab="movers">Unusual movers today</button><button type="button" data-tab="watch">Watchlist</button>
     </div>
     <div class="panel-meta" id="g-meta"></div>
     <div id="g-body"></div>`;
@@ -873,9 +931,9 @@ function drawBrief(el, doc) {
     <ul class="brief-list" translate="no">${pick.items.map((it) => `<li data-kind="${esc(it.kind)}">${esc(I18N.lang === "ko" && it.ko ? it.ko : it.en)}</li>`).join("")}</ul>
     <p class="caption">Written by rules from the nightly data, not by AI: the largest moves among stocks worth $10B or more, the best and worst sector (cap-weighted),
       factor ETFs against SPY, the VIX and Treasury yields. Prices as of the close of ${esc(pick.date)}. ${SIGNAL_NOTE}</p></div>`;
-  $("#brief-date", el).addEventListener("change", (e) => { G.brief = e.target.value === doc.briefs[0].date ? "" : e.target.value; globalToUrl(); drawBrief(el, doc); });
+  $("#brief-date", el).addEventListener("change", (e) => { G.brief = e.target.value === doc.briefs[0].date ? "" : e.target.value; drawBrief(el, doc); });
   const back = $("#brief-latest", el);
-  if (back) back.addEventListener("click", (e) => { e.preventDefault(); G.brief = ""; globalToUrl(); drawBrief(el, doc); });
+  if (back) back.addEventListener("click", (e) => { e.preventDefault(); G.brief = ""; drawBrief(el, doc); });
 }
 
 function filtered() {
@@ -891,7 +949,7 @@ function filtered() {
     && (!q || r.s.toLowerCase().includes(q) || (r.n || "").toLowerCase().includes(q)));
 }
 
-const starCell = { h: "★", f: (r) => starBtn(r.s) };
+const starCell = { h: "Star", f: (r) => starBtn(r.s) };
 const SCREEN_COLS = [
   starCell,
   { h: "Symbol", sort: "s", f: (r) => `<b>${esc(r.s)}</b>${dqMark(r.dq)}` },
@@ -900,19 +958,20 @@ const SCREEN_COLS = [
   { h: "Sector", cls: "clip", f: (r) => esc(r.sec || { e: "ETF", c: "Crypto" }[r.a] || "–") },
   { h: "Signal", q: "signal", f: (r) => `<span class="sig-${esc(r.sig)}">${SIGNAL[r.sig] || "–"}</span>` },
   { h: "Score", sort: "sc", q: "composite", f: (r) => bar(r.sc) },
-  { h: "Trend", sort: "t", q: "pillars", r: 1, f: (r) => num(r.t, 0) },
-  { h: "Mom.", sort: "mo", q: "pillars", r: 1, f: (r) => num(r.mo, 0) },
-  { h: "Value", sort: "v", q: "pillars", r: 1, f: (r) => num(r.v, 0) },
-  { h: "Quality", sort: "q", q: "pillars", r: 1, f: (r) => num(r.q, 0) },
-  { h: "Risk", sort: "r", q: "pillars", r: 1, f: (r) => num(r.r, 0) },
+  { h: "Trend", wide: 1, sort: "t", q: "pillars", r: 1, f: (r) => num(r.t, 0) },
+  { h: "Mom.", wide: 1, sort: "mo", q: "pillars", r: 1, f: (r) => num(r.mo, 0) },
+  { h: "Value", wide: 1, sort: "v", q: "pillars", r: 1, f: (r) => num(r.v, 0) },
+  { h: "Quality", wide: 1, sort: "q", q: "pillars", r: 1, f: (r) => num(r.q, 0) },
+  { h: "Safety", wide: 1, sort: "r", q: "pillars", r: 1, f: (r) => num(r.r, 0) },
+  { h: "Forecast risk", sort: "fv", q: "forecast-risk", f: (r) => riskChip(r.fv) },
   { h: "1D", sort: "r1d", q: "returns", r: 1, f: (r) => signed(r.r1d, 1) },
   { h: "1M", sort: "r1m", q: "returns", r: 1, f: (r) => signed(r.r1m, 1) },
   { h: "YTD", sort: "ytd", q: "returns", r: 1, f: (r) => signed(r.ytd, 1) },
-  { h: "12-1", sort: "m121", q: "momentum", r: 1, f: (r) => pct(r.m121, 0) },
-  { h: "Fwd P/E", sort: "fpe", r: 1, f: (r) => num(r.fpe, 1) },
+  { h: "12-1", wide: 1, sort: "m121", q: "momentum", r: 1, f: (r) => pct(r.m121, 0) },
+  { h: "Fwd P/E", wide: 1, sort: "fpe", r: 1, f: (r) => num(r.fpe, 1) },
   { h: "Mkt cap $B", sort: "cap", r: 1, f: (r) => num(r.cap, r.cap >= 100 ? 0 : 1) },
   { h: "6M", cls: "spark-cell", f: (r) => spark(r.sp) },
-  { h: "Why", cls: "wrap-text", f: (r) => `<div class="clamp" title="${esc(r.why)}">${esc(r.why)}</div>` },
+  { h: "Why", wide: 1, cls: "wrap-text", f: (r) => `<div class="clamp" title="${esc(r.why)}">${esc(r.why)}</div>` },
 ];
 
 // --- sector heatmap (Global, "Sector heatmap" tab) -----------------------------------------------
@@ -931,7 +990,7 @@ function moveList(items, scale) {
 function moveColor(x, scale) {
   if (!ok(x)) return { bg: "var(--bg-soft)", fg: "var(--text-faint)" };
   const a = 0.15 + 0.75 * Math.min(1, Math.abs(x) / scale);
-  return { bg: x >= 0 ? `rgba(42,120,214,${a.toFixed(3)})` : `rgba(227,73,72,${a.toFixed(3)})`, fg: a > 0.55 ? "#fff" : "var(--text)" };
+  return { bg: x >= 0 ? `rgba(20,120,166,${a.toFixed(3)})` : `rgba(208,86,31,${a.toFixed(3)})`, fg: a > 0.55 ? "#fff" : "var(--text)" };
 }
 /** Sectors as a treemap (size: market cap, colour: the day's move); a click drills into the stocks. */
 function drawSectorMap(body, rows) {
@@ -990,7 +1049,7 @@ function drawGlobal() {
   const buy = rows.filter((r) => r.sig === "BUY").length, avoid = rows.filter((r) => r.sig === "AVOID").length;
   $("#g-kpis", view).innerHTML = kpi("Matching", rows.length.toLocaleString()) +
     kpi("Positive signals", buy.toLocaleString(), "", "Up-trend + composite ≥ 60 + market not in a Bear regime", "signal") +
-    kpi("Avoid", avoid.toLocaleString(), "", "Down-trend + composite ≤ 40", "signal") +
+    kpi("Negative signals", avoid.toLocaleString(), "", "Down-trend + composite ≤ 40", "signal") +
     kpi("Unusual move today", rows.filter((r) => r.u).length.toLocaleString(), "", "≥ 8% (crypto 20%), or ≥ 3 robust σ and ≥ 2% (crypto 5%)", "unusual");
   view.querySelectorAll("#g-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === G.tab));
 
@@ -1000,7 +1059,7 @@ function drawGlobal() {
   if (G.tab === "movers") {
     list = rows.filter((r) => r.u).sort((a, b) => Math.abs(b.r1d || 0) - Math.abs(a.r1d || 0));
     cols = [SCREEN_COLS[0], SCREEN_COLS[1], SCREEN_COLS[2], SCREEN_COLS[3],
-      { h: "1D", r: 1, q: "returns", f: (r) => signed(r.r1d, 1) }, { h: "z", r: 1, q: "unusual", f: (r) => num(r.z, 1) }, SCREEN_COLS[5], SCREEN_COLS[6], SCREEN_COLS[19]];
+      { h: "1D", r: 1, q: "returns", f: (r) => signed(r.r1d, 1) }, { h: "z", r: 1, q: "unusual", f: (r) => num(r.z, 1) }, SCREEN_COLS[5], SCREEN_COLS[6], SCREEN_COLS[20]];
   } else {
     if (G.tab === "watch") list = rows.filter((r) => inWatch(r.s));
     const k = G.sort, dir = G.dir;
@@ -1016,9 +1075,9 @@ function drawGlobal() {
   G.page = Math.min(G.page, pages - 1);
   const pageRows = list.slice(G.page * PAGE, (G.page + 1) * PAGE);
   const marked = cols.map((c) => Object.assign({}, c, { mark: (c.q ? mq(c.q) : "") + (c.sort && c.sort === G.sort && G.tab !== "movers" ? (G.dir < 0 ? " ↓" : " ↑") : "") }));
-  const empty = G.tab === "watch" ? "Your watchlist has no names matching these filters. Click ☆ on any row to add it (saved in this browser)." : "No matches. Try loosening the filters.";
+  const empty = G.tab === "watch" ? "Your watchlist has no names matching these filters. Click the star on any row to add it (saved in this browser)." : "No matches. Try loosening the filters.";
   const body = $("#g-body", view);
-  body.innerHTML = table(marked, pageRows, { click: true, empty }) + (list.length > PAGE ? `
+  body.innerHTML = table(marked, pageRows, { click: true, empty, cards: true }) + (list.length > PAGE ? `
     <div class="pager"><span>${(G.page * PAGE + 1).toLocaleString()}–${Math.min(list.length, (G.page + 1) * PAGE).toLocaleString()} of ${list.length.toLocaleString()}</span>
       <button class="btn" id="g-prev"${G.page ? "" : " disabled"}>← Previous</button><button class="btn" id="g-next"${G.page < pages - 1 ? "" : " disabled"}>Next →</button></div>` : "");
   body.querySelectorAll("th.sortable").forEach((th) => th.addEventListener("click", () => {
@@ -1028,13 +1087,13 @@ function drawGlobal() {
   }));
   csvFor($(".table-wrap", body), () => ({  // every matching row, not just this page of 50
     cols: ["symbol", "name", "class", "market", "sector", "signal", "score", "trend", "momentum", "value", "quality", "risk", "analysts",
-      "ret_1d", "ret_1m", "ret_ytd", "mom_12_1", "fwd_pe", "mkt_cap_usd_bn", "unusual", "data_checks", "why"],
+      "ret_1d", "ret_1m", "ret_ytd", "mom_12_1", "fwd_pe", "mkt_cap_usd_bn", "unusual", "forecast_vol_1y", "data_checks", "why"],
     rows: list.map((r) => [r.s, r.n, CLASS_NAME[r.a] || r.a, r.m, r.sec, r.sig, r.sc, r.t, r.mo, r.v, r.q, r.r, r.an, r.r1d, r.r1m, r.ytd, r.m121, r.fpe, r.cap,
-      r.u ? 1 : 0, r.dq || "", r.why]) }));
+      r.u ? 1 : 0, r.fv, r.dq || "", r.why]) }));
   body.querySelectorAll("tr.clickable").forEach((tr) => {
     const open = () => openDetail(pageRows[Number(tr.dataset.i)]);
     tr.tabIndex = 0;
-    tr.setAttribute("aria-label", `${pageRows[Number(tr.dataset.i)].s}: ${tr.textContent.replace(/\s+/g, " ").slice(0, 80)}`);
+    tr.setAttribute("aria-label", `${pageRows[Number(tr.dataset.i)].s} ${pageRows[Number(tr.dataset.i)].n || ""}`);
     tr.addEventListener("click", open);
     tr.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target === tr) { e.preventDefault(); open(); } });
   });
@@ -1055,14 +1114,14 @@ async function openDetail(r, span = "1Y") {
   drawer.innerHTML = `
     <div class="head"><div><h2>${esc(r.s)} · ${raw(r.n || "")}</h2>
       <div class="caption"><span>${esc(r.m)}</span> · <span>${esc(r.sec || { e: "ETF", c: "Crypto" }[r.a] || "")}</span>${r.also ? ` · <span>also listed:</span> ${raw(r.also)}` : ""} · <span>last</span> ${num(r.px, 2)} ${raw(r.cur || "")}</div></div>
-      <button class="btn close" id="d-close">Close ✕</button></div>
+      <button class="btn close" id="d-close">${icon("close")} Close</button></div>
     <p><span class="badge ${r.sig === "BUY" ? "good" : r.sig === "AVOID" ? "bad" : ""}">${SIGNAL[r.sig] || "–"}</span>
       <span class="soft">${esc(r.why || "")}</span></p><p class="caption">${SIGNAL_NOTE}</p>
     <div class="chips" id="d-span">${["6M", "1Y", "All"].map((s) => `<button class="chip${s === span ? " on" : ""}" data-v="${s}">${s}</button>`).join("")}</div>
     <div class="chart-title" id="d-title" data-nofresh>Price, 50 and 200-day averages</div>
     <div class="chart" id="d-chart" style="min-height:320px"><div class="loading">Loading prices…</div></div>
     <div class="chart-title">Pillars and returns${fresh("scores", "yahoo-prices")}</div>
-    <div class="pillars">${pill("Score", r.sc)}${pill("Trend", r.t)}${pill("Momentum", r.mo)}${pill("Risk", r.r)}${pill("Value", r.v)}${pill("Quality", r.q)}${pill("Analysts", r.an)}${pill(r.a === "e" ? "Cost" : "RSI (14)", r.a === "e" ? r.co : r.rsi)}</div>
+    <div class="pillars">${pill("Score", r.sc)}${pill("Trend", r.t)}${pill("Momentum", r.mo)}${pill("Safety", r.r)}${pill("Value", r.v)}${pill("Quality", r.q)}${pill("Analysts", r.an)}${pill(r.a === "e" ? "Cost" : "RSI (14)", r.a === "e" ? r.co : r.rsi)}</div>
     <div class="grid g4" style="margin-top:12px">
       ${kpi("1 month", signed(r.r1m, 1))}${kpi("Year to date", signed(r.ytd, 1))}
       ${kpi("Momentum 12-1", pct(r.m121, 0), "", "", "momentum")}${kpi("vs 200-day MA", pct(r.d200), "", "", "moving-averages")}
@@ -1071,14 +1130,14 @@ async function openDetail(r, span = "1Y") {
     <p class="caption">Pillars are percentiles among peers (stocks: same market, and same sector for value and quality; ETFs and coins within their class).</p>
     <div class="asset-actions">
       ${routeLink("stock", r.s, "Stock page →")} · ${routeLink("financials", r.s, "Research →")} · ${link(yahoo, "Yahoo Finance ↗")}
-      <button class="btn${inWatch(r.s) ? " on" : ""}" id="d-watch" type="button">${inWatch(r.s) ? "★ In watchlist" : "☆ Add to watchlist"}</button>
+      <button class="btn${inWatch(r.s) ? " on" : ""}" id="d-watch" type="button">${watchLabel(inWatch(r.s))}</button>
     </div>`;
   drawer.classList.add("open"); back.classList.add("open"); drawer.setAttribute("aria-hidden", "false");
   $("#d-close").onclick = closeDrawer; back.onclick = closeDrawer;
   drawer.querySelectorAll("a[href^='#/']").forEach((a) => (a.onclick = closeDrawer));
   document.onkeydown = (e) => { if (e.key === "Escape") closeDrawer(); };
   drawer.querySelectorAll("#d-span .chip").forEach((b) => b.addEventListener("click", () => openDetail(r, b.dataset.v)));
-  $("#d-watch").onclick = async () => { const on = await toggleWatch(r.s); $("#d-watch").classList.toggle("on", on); $("#d-watch").textContent = on ? "★ In watchlist" : "☆ Add to watchlist"; };
+  $("#d-watch").onclick = async () => { const on = await toggleWatch(r.s); $("#d-watch").classList.toggle("on", on); $("#d-watch").innerHTML = watchLabel(on); };
 
   const el = $("#d-chart");
   let h;
@@ -1102,7 +1161,7 @@ function priceChart(el, px, span, { height = 360, bollinger = false, rsiPanel = 
   if (bollinger) {
     const bb = Q.bollinger(px.values, 20, 2);
     traces.push({ x, y: sl(bb.upper), name: "Bollinger (20, 2)", line: { color: c.muted, width: 1 }, hoverinfo: "skip" });
-    traces.push({ x, y: sl(bb.lower), showlegend: false, line: { color: c.muted, width: 1 }, fill: "tonexty", fillcolor: "rgba(137,135,129,0.08)", hoverinfo: "skip" });
+    traces.push({ x, y: sl(bb.lower), showlegend: false, line: { color: c.muted, width: 1 }, fill: "tonexty", fillcolor: "rgba(109,130,143,0.08)", hoverinfo: "skip" });
   }
   const lay = { xaxis: dateAxis() };
   if (rsiPanel) {
@@ -1216,7 +1275,7 @@ function signalSummary(el, d, sig) {
     <div class="grid g2">
       <div>${table([{ h: "Bought", f: (t) => `${esc(t.entry)} · ${dp(t.entryPrice)}` }, { h: "Sold", f: (t) => `${esc(t.exit)} · ${dp(t.exitPrice)}` },
         { h: "Profit", r: 1, f: (t) => `<span class="${tone(t.ret)}">${pct(t.ret)}</span>` }, { h: "Why sold", f: (t) => esc(tr(t.reason === "stop" ? "stop" : "sell signal")) },
-        { h: "Target reached", f: (t) => (t.hitTarget ? "✓" : "–") }], last, { empty: "No closed trade in this history." })}</div>
+        { h: "Target reached", f: (t) => (t.hitTarget ? icon("check") : "–") }], last, { empty: "No closed trade in this history." })}</div>
       <div>${table([{ h: "Method", f: (x) => `${esc(tr(x.m.name))}${x.m.likes ? ` <span class="muted">${esc(x.m.likes)} ♥</span>` : ""}` },
         { h: "Trades", r: 1, f: (x) => String(x.r.stats.trades) }, { h: "Won", r: 1, f: (x) => pct(x.r.stats.winRate, 0, false) },
         { h: "Avg", r: 1, f: (x) => `<span class="${tone(x.r.stats.avgRet)}">${pct(x.r.stats.avgRet)}</span>` },
@@ -1248,7 +1307,7 @@ function indicatorChart(el, d, span, { candles = false, height = 560, extra = nu
       const ln = out.lines[k], col = colorOf(ln.color);
       const t = { x, y: sl(ln.values), name: ln.name, legendgroup: ind.id, line: { color: col, width: 1.5, dash: ln.dash ? "dot" : "solid" }, hovertemplate: "%{y:,.4~f}" };
       if (ln.dots) Object.assign(t, { mode: "markers", marker: { size: 3.5, color: col } });
-      if (out.fill && k === out.fill[1]) Object.assign(t, { fill: "tonexty", fillcolor: withAlpha(col.startsWith("#") ? col : "#898781", 0.08) });
+      if (out.fill && k === out.fill[1]) Object.assign(t, { fill: "tonexty", fillcolor: withAlpha(col.startsWith("#") ? col : "#6d828f", 0.08) });
       traces.push(t);
     }
   }
@@ -1327,7 +1386,7 @@ async function viewMarkets(view) {
     <div class="controls" style="margin-top:0">
       <div class="control" style="width:min(360px,100%)"><span class="label">Add a stock, ETF, coin or index</span><div id="w-add">${searchBox("Search to add (e.g. 005930.KS, BTC, ^N225)")}</div></div>
       <button class="btn" id="w-reset" type="button">Reset to default</button>
-      <span class="caption">Saved in this browser. ★ on the Global screener adds names too.</span>
+      <span class="caption">Saved in this browser. The star on the screener adds names too.</span>
     </div>
     <div id="w-table"></div>
     <div class="controls"><div class="control"><span class="label">Range</span>${chips("span", [["6M", "6M"], ["1Y", "1Y"], ["2Y", "2Y"], ["10Y", "10Y (weekly)"]], M.span, false)}</div></div>
@@ -1433,7 +1492,7 @@ async function drawWatchlist() {
     { h: "Score", f: (r) => bar(r.sc) },
     { h: "Signal", f: (r) => `<span class="sig-${esc(r.sig)}">${SIGNAL[r.sig] || "–"}</span>` },
     { h: "6M", cls: "spark-cell", f: (r) => spark(r.sp) },
-    { h: "", f: (r) => `<button class="btn" data-remove="${esc(r.s)}" title="Remove from watchlist" aria-label="Remove ${esc(r.s)}">✕</button>` },
+    { h: "", f: (r) => `<button class="btn" data-remove="${esc(r.s)}" title="Remove from watchlist" aria-label="Remove ${esc(r.s)}">${icon("close")}</button>` },
   ], rows, { empty: "Your watchlist is empty. Search above to add names." });
   el.querySelectorAll("[data-remove]").forEach((b) => b.addEventListener("click", async () => {
     setWatchlist((await watchlist()).filter((s) => s !== b.dataset.remove)); drawWatchlist();
@@ -1454,7 +1513,7 @@ function assetHeader(sym, name, sub, route) {
     <p class="caption">${sub}</p>
     <div class="asset-actions">
       <div style="width:min(320px,100%)" id="asset-search">${searchBox(route === "financials" ? "Research another ticker" : "Open another ticker")}</div>
-      <button class="btn${inWatch(sym) ? " on" : ""}" id="watch-btn" type="button">${inWatch(sym) ? "★ In watchlist" : "☆ Add to watchlist"}</button>
+      <button class="btn${inWatch(sym) ? " on" : ""}" id="watch-btn" type="button">${watchLabel(inWatch(sym))}</button>
       ${route === "financials" ? `<a class="btn" href="#/stock/${encodeURIComponent(sym)}">Stock page</a>` : `<a class="btn" href="#/financials/${encodeURIComponent(sym)}">Research</a>`}
       ${liveSymbolFor(sym) ? `<a class="btn" href="#/live/${encodeURIComponent(liveSymbolFor(sym))}">Live chart</a>` : ""}
     </div>`;
@@ -1463,7 +1522,7 @@ function bindAssetHeader(view, sym, route) {
   bindSearch($("#asset-search", view), (s) => { location.hash = `#/${route}/${encodeURIComponent(s)}`; });
   $("#watch-btn", view).addEventListener("click", async () => {
     const on = await toggleWatch(sym), b = $("#watch-btn", view);
-    b.classList.toggle("on", on); b.textContent = on ? "★ In watchlist" : "☆ Add to watchlist";
+    b.classList.toggle("on", on); b.innerHTML = watchLabel(on);
   });
 }
 /** Every symbol has a Live page: TradingView's real-time chart where its free widget carries the
@@ -1484,7 +1543,7 @@ async function viewStock(view, arg) {
   }
   if (!view.isConnected || NOW.route !== "stock" || !$("#s-chart, #u-chart", view)) return;  // the visitor moved on
   await need("signals");  // the live buy / sell signal list, under the stock's own sections
-  if (view.isConnected && NOW.route === "stock" && !$("#signals", view)) window.SIGNALS.section(view);
+  if (view.isConnected && NOW.route === "stock" && !$("#signals-short", view)) window.SIGNALS.section(view);
 }
 
 const LAYER_KEYS = { News: "news", "Unusual moves": "moves" };
@@ -1499,27 +1558,27 @@ async function viewStockDeep(view, ticker) {
   Object.assign(d, { d: [], o: [], h: [], l: [], c: [], v: null });
   let h = null;  // the browser-loaded daily bars, once they arrive
   const snap = d.snapshot;
-  const spread = snap.sma_200 ? snap.sma_50 / snap.sma_200 - 1 : null;
   const rsi = snap.rsi_14;
   view.innerHTML = `
     ${assetHeader(ticker, d.name, `${raw(d.sic || "")}${d.exchange ? " · " + raw(d.exchange) : ""} · <span>deep tier: candlesticks, news and explained moves</span>`, "stock")}
-    <div class="controls">
-      <div class="control"><span class="label">Range</span>${chips("span", ["3M", "6M", "1Y", "All"].map((s) => [s, s]), S.span, false)}</div>
-      <div class="control"><span class="label">Annotations</span>${chips("layers", ["News", "Unusual moves"].map((s) => [s, s]), S.layers)}</div>
-    </div>
-    <div class="controls" style="margin-top:0" id="s-ind">${indicatorChipsHtml(ANY_BARS)}</div>
-    <div class="grid g5">
+    <div class="grid g5" id="s-tiles">
       ${kpi("Close", num(snap.close, 2), `<span id="s-chg"></span>${esc(snap.date)}`)}
-      ${kpi("50 vs 200-day MA", pct(spread), spread > 0 ? '<span class="pos">golden-cross alignment</span>' : '<span class="neg">death-cross alignment</span>')}
+      ${kpi("Forecast risk", '<span id="s-fv">–</span>', "price swing a year, next month's forecast", "", "forecast-risk")}
       ${kpi("RSI (14)", num(rsi, 0), rsi >= 70 ? "overbought" : rsi <= 30 ? "oversold" : "neutral", "", "indicators")}
       ${kpi("Momentum 12-1", d.score ? pct(d.score.momentum_12_1, 0) : "–", "", "Return from 12 months to 1 month ago (Jegadeesh & Titman 1993)", "deep-scores")}
       ${kpi("Factor score", d.score ? `${num(d.score.composite, 0)}/100` : "–", d.score ? `rank ${d.score.rank} of ${d.score.of}` : "", "", "deep-scores")}
     </div>
     ${riskNote()}
+    <div class="controls">
+      <div class="control"><span class="label">Range</span>${chips("span", ["3M", "6M", "1Y", "All"].map((s) => [s, s]), S.span, false)}</div>
+      <div class="control"><span class="label">Annotations</span>${chips("layers", ["News", "Unusual moves"].map((s) => [s, s]), S.layers)}</div>
+    </div>
+    <details class="chart-tools"${narrow() ? "" : " open"}><summary>Indicators and signals</summary><div class="controls" style="margin-top:0" id="s-ind">${indicatorChipsHtml(ANY_BARS)}</div></details>
     <div class="chart-title" id="s-title" data-nofresh></div>
     <div class="chart" id="s-chart" style="min-height:640px"><div class="loading">Loading prices…</div></div>
-    <p class="caption">Candles: blue up, red down. ▲ / ▼ / ● news markers = bullish / bearish / neutral FinBERT average of on-topic headlines,
-      placed on the session they first affected. ★ = unusual move; hover for the explanation. <span id="s-src"></span></p>
+    <p class="caption">Candles: blue up, orange down. ▲ / ▼ / ● news markers = bullish / bearish / neutral FinBERT average of on-topic headlines,
+      placed on the session they first affected. Star = unusual move; hover for the explanation. <span id="s-src"></span></p>
+    <div id="s-risk"></div>
     <details><summary>Indicator readings ${mq("indicators")}</summary><ul class="reasons">${(snap.readings || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul></details>
     <div class="grid g2">
       <div><h2>Unusual moves ${mq("explained-moves")}${fresh("deep-prices", "news")}</h2>${table([
@@ -1540,6 +1599,7 @@ async function viewStockDeep(view, ticker) {
       ], d.news, { tall: true, empty: "No on-topic headlines for this ticker yet." })}</div>
     </div>`;
   bindAssetHeader(view, ticker, "stock");
+  rowFor(ticker).then((r) => { const box = $("#s-risk", view); if (r && $("#s-fv", view)) $("#s-fv", view).innerHTML = riskChip(r.fv); if (box && r) { box.innerHTML = riskPanel(ticker, snap.close, r.fv, r.cur); bindRiskPanel(view); } }).catch(() => {});
   const draw = () => { toUrl(); if (h && !h.error && $("#s-chart")) drawStockChart(d); };
   bindChips(view, "span", S.span, false, draw);
   bindChips(view, "layers", S.layers, true, draw);
@@ -1547,7 +1607,7 @@ async function viewStockDeep(view, ticker) {
   h = await pxLoad;
   const ind = $("#s-ind", view);
   if (!ind || !ind.isConnected) return;  // the visitor moved on
-  if (h.error) { $("#s-chart", view).innerHTML = errorBox(h.error); ind.innerHTML = indicatorChipsHtml({ close: [] }); return; }
+  if (h.error) { await screenerExtra().catch(() => {}); $("#s-chart", view).innerHTML = nightlyChart(ticker, await rowFor(ticker).catch(() => null), h.error); ind.innerHTML = indicatorChipsHtml({ close: [] }); return; }
   Object.assign(d, { d: h.dates, o: h.open, h: h.high, l: h.low, c: h.close, v: h.volume, src: h.source });
   const n = d.c.length;
   if (n > 1) $("#s-chg", view).innerHTML = `${signed(d.c[n - 1] / d.c[n - 2] - 1, 2)} · `;
@@ -1599,11 +1659,11 @@ async function viewStockUniverse(view, sym, row) {
   /** The headline tiles: from the browser-loaded bars once they arrive, from tonight's screener row until then. */
   const tiles = (px) => {
     const vals = px && !px.error ? px.close : [], n = vals.length;
-    const ma50 = Q.sma(vals, 50), ma200 = Q.sma(vals, 200), rsiAll = Q.rsi(vals, 14);
+    const rsiAll = Q.rsi(vals, 14);
     const last = n ? vals[n - 1] : null, chg = n > 1 ? vals[n - 1] / vals[n - 2] - 1 : null;
-    const spread = n && ma200[n - 1] ? ma50[n - 1] / ma200[n - 1] - 1 : null, rsi = n ? rsiAll[n - 1] : row.rsi;
+    const rsi = n ? rsiAll[n - 1] : row.rsi;
     return `${kpi("Last close", num(last ?? row.px, (last ?? row.px) >= 1000 ? 0 : 2), `${signed(chg ?? row.r1d, 2)}${n ? " · " + esc(px.dates[n - 1]) : ""}`)}
-      ${kpi("50 vs 200-day MA", pct(spread), spread == null ? "" : spread > 0 ? '<span class="pos">golden-cross alignment</span>' : '<span class="neg">death-cross alignment</span>')}
+      ${kpi("Forecast risk", riskChip(info.fv ?? row.fv), "price swing a year, next month's forecast", "", "forecast-risk")}
       ${kpi("RSI (14)", num(rsi, 0), ok(rsi) ? (rsi >= 70 ? "overbought" : rsi <= 30 ? "oversold" : "neutral") : "", "", "indicators")}
       ${kpi("Momentum 12-1", pct(row.m121, 0), "", "Return from 12 months to 1 month ago", "momentum")}
       ${kpi("Composite score", ok(row.sc) ? `${num(row.sc, 0)}/100` : "–", `<span class="sig-${esc(row.sig)}">${SIGNAL[row.sig] || "–"}</span>`)}`;
@@ -1611,18 +1671,19 @@ async function viewStockUniverse(view, sym, row) {
   const sub = assetSub(row, info);
   view.innerHTML = `
     ${assetHeader(sym, row.n, sub, "stock")}
+    <div class="grid g5" id="u-tiles">${tiles(null)}</div>
+    ${riskNote()}
     <div class="controls">
       <div class="control"><span class="label">Range</span>${chips("uspan", ["3M", "6M", "1Y", "All"].map((s) => [s, s]), U.span, false)}</div>
     </div>
-    <div class="controls" style="margin-top:0" id="u-ind">${indicatorChipsHtml(ANY_BARS)}</div>
-    <div class="grid g5" id="u-tiles">${tiles(null)}</div>
-    ${riskNote()}
+    <details class="chart-tools"${narrow() ? "" : " open"}><summary>Indicators and signals</summary><div class="controls" style="margin-top:0" id="u-ind">${indicatorChipsHtml(ANY_BARS)}</div></details>
     <div class="chart-title" id="u-title">${esc(sym)} · daily</div>
     <div class="chart" id="u-chart" style="min-height:460px"><div class="loading">Loading prices…</div></div>
+    ${riskPanel(sym, row.px, info.fv ?? row.fv, row.cur)}
     ${dqNote(row.dq)}
     <div id="why-note">${whyNote(row)}</div>
     <div class="grid g2">
-      <div><h2>Returns and risk ${mq("returns")}${fresh("scores", "yahoo-prices")}</h2>${table([{ h: "Measure", f: (x) => esc(x[0]) + (x[2] ? mq(x[2]) : "") }, { h: "Value", r: 1, f: (x) => x[1] }], [
+      <div><h2>Returns and risk ${mq("returns")}${fresh("scores", "yahoo-prices")}</h2>${table([{ h: "Measure", f: (x) => esc(x[0]) + (x[2] ? mq(x[2]) : "") }, { h: "Figure", r: 1, f: (x) => x[1] }], [
         ["1 day", signed(row.r1d, 2)], ["1 week", signed(row.r1w, 2)], ["1 month", signed(row.r1m, 1)], ["3 months", signed(row.r3m, 1)],
         ["Year to date", signed(row.ytd, 1)], ["52 weeks", ok(info.w52) ? signed(info.w52 / 100, 1) : "–"], ["Momentum 12-1", pct(row.m121, 1), "momentum"],
         ["Momentum 6-1", pct(info.m61, 1), "momentum"], ["Distance to 200-day MA", pct(row.d200, 1), "moving-averages"],
@@ -1630,12 +1691,13 @@ async function viewStockUniverse(view, sym, row) {
         ["Max drawdown (1y)", pct(info.mdd ?? row.mdd, 1), "max-drawdown"], ["Last MA cross", info.cross ? `${esc(info.cross)} cross, ${info.cross_ago} sessions ago` : "–", "moving-averages"],
       ])}</div>
       <div><h2>Peer percentiles ${mq("pillars")}${fresh("scores")}</h2>${row.a === "i" ? '<div class="empty">Indices are not scored.</div>' : table([{ h: "Pillar", f: (x) => esc(x[0]) }, { h: "Percentile among peers", f: (x) => bar(x[1]) }], [
-        ["Composite", row.sc], ["Trend", row.t], ["Momentum", row.mo], ["Risk (low is better)", row.r], ["Value", row.v], ["Quality", row.q],
+        ["Composite", row.sc], ["Trend", row.t], ["Momentum", row.mo], ["Safety (steadier than peers)", row.r], ["Value", row.v], ["Quality", row.q],
         ["Analysts", row.an], ...(row.a === "e" ? [["Cost", row.co]] : []),
       ])}
       <p class="caption">${await isDeep(sym) ? "" : "News markers and explained unusual moves are kept for the deep-tier names; add this one to the deep tier from the local dashboard to get them."}</p></div>
     </div>`;
   bindAssetHeader(view, sym, "stock");
+  bindRiskPanel(view);
   if (row.why === undefined) screenerExtra().then(() => { const n = $("#why-note", view); if (n) n.innerHTML = whyNote(row); });
   let px = null;  // the browser-loaded daily bars, once they arrive
   const draw = () => { toUrl(); if (px && !px.error && $("#u-chart")) indicatorChart($("#u-chart"), ohlcv(px), [...U.span][0], { candles: true, height: 460, rangebreaks: row.a !== "c" }); };
@@ -1648,7 +1710,7 @@ async function viewStockUniverse(view, sym, row) {
   bindIndicatorChips(ind, draw);
   $("#u-tiles", view).innerHTML = tiles(px);
   $("#u-title", view).innerHTML = `${esc(sym)} · daily${px.error ? "" : ` · ${esc(px.source)}, loaded in your browser`}${fresh(pxSrc(px))}`;
-  if (px.error) $("#u-chart", view).innerHTML = errorBox(px.error);
+  if (px.error) $("#u-chart", view).innerHTML = nightlyChart(sym, row, px.error);
   else draw();
 }
 
@@ -1664,7 +1726,7 @@ async function viewUnknown(view, sym, route) {
   bindSearch($("#asset-search", view), (s) => { location.hash = `#/${route}/${encodeURIComponent(s)}`; });
   const box = $("#fh-lookup", view);
   if (!usTicker(sym)) return;
-  if (!FH.key()) { box.innerHTML = `<div class="note">For a US-listed ticker outside the universe, add a free Finnhub key in ⚙ settings to look it up live.</div>`; return; }
+  if (!FH.key()) { box.innerHTML = `<div class="note">For a US-listed ticker outside the universe, add a free Finnhub key in the settings to look it up live.</div>`; return; }
   box.innerHTML = '<div class="loading">Looking it up on Finnhub…</div>';
   try {
     const [q, prof, met] = await Promise.all([FH.get("quote", { symbol: sym }), FH.get("stock/profile2", { symbol: sym }), FH.get("stock/metric", { symbol: sym, metric: "all" })]);
@@ -1723,7 +1785,7 @@ async function viewFinancials(view, arg) {
     </div>
     <h2>Financial statements ${mq("sec-financials")}${d && d.fin ? fresh("sec") : usTicker(sym) && FH.key() ? fresh({ provider: "Finnhub", label: "Reported statements, loaded with your key", live: true }) : fresh({ provider: "SEC EDGAR", label: "Statements", error: "kept for the deep tier only" })}</h2><div id="statements"></div>
     <h2 data-nofresh id="ff-title">Factor model ${mq("factor-model")}</h2>
-    <div class="controls" style="margin-top:0"><div class="control"><span class="label" title="${esc(MODEL_HELP)}">Model ⓘ</span>
+    <div class="controls" style="margin-top:0"><div class="control"><span class="label" title="${esc(MODEL_HELP)}">Model</span>
       ${chips("model", [["FF3", "FF3"], ["Carhart", "Carhart"], ["FF5", "FF5"]], F.model, false)}</div></div>
     <div id="ff"><div class="loading">Running the regression…</div></div>
     <details${deep ? " open" : ""}><summary>Watchlist research: factor exposures, composite scores and strategy backtests</summary><div id="wl-research"></div></details>`;
@@ -1743,14 +1805,14 @@ async function viewFinancials(view, arg) {
   } else {
     const yahooFin = `https://finance.yahoo.com/quote/${encodeURIComponent(sym)}/financials`;
     st.innerHTML = `<div class="note">Full statements are stored for the deep-tier names (SEC 10-K / 10-Q).
-      ${usTicker(sym) ? "For this US-listed company, add a free Finnhub key in ⚙ settings to load its reported income statement, balance sheet and cash flow here, or open " : "Open "}
+      ${usTicker(sym) ? "For this US-listed company, add a free Finnhub key in the settings to load its reported income statement, balance sheet and cash flow here, or open " : "Open "}
       ${link(yahooFin, "Yahoo Finance's financials")}${usTicker(sym) ? ` or ${link(`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${encodeURIComponent(sym)}&type=10-K`, "SEC EDGAR")}` : ""}.</div>`;
   }
   if (usTicker(sym) && FH.key()) finnhubReco(sym).then((h) => { const el = $("#fh-reco"); if (el) el.innerHTML = h; }).catch(() => {});
   drawFactorModel(sym, r, model).catch((e) => {
     const el = $("#ff"), title = $("#ff-title");
     if (title && !title.querySelector(".fresh")) title.insertAdjacentHTML("beforeend", fresh(e.dataPath ? "french" : { provider: "Factor model", error: e.message }));
-    if (el) el.innerHTML = e.dataPath ? `<div class="unavail"><span class="state red">● missing</span> <code>data/${esc(e.dataPath)}</code> isn't in the published site, so the
+    if (el) el.innerHTML = e.dataPath ? `<div class="unavail"><span class="state red">missing</span> <code>data/${esc(e.dataPath)}</code> isn't in the published site, so the
       regression isn't drawn. <a href="#/status">Data status</a></div>` : errorBox(e.message, () => drawFactorModel(sym, r, model));
   });
   $("#wl-research").innerHTML = watchlistResearchHtml(research, model);
@@ -1781,7 +1843,7 @@ function analystHtml(r, sym) {
         <div class="sub">The analyst consensus, as a percentile among peers (100 = most favourable)</div></div>`
     : '<div class="empty">No analyst coverage for this name.</div>'}
     <p class="caption">Individual analyst ratings are licensed by data providers, so the site publishes only the calculated Analysts pillar.
-      ${fh ? "Recommendation trends from your Finnhub key are below." : "With a free Finnhub key (⚙), US stocks also show Finnhub's recommendation trends."}</p></div>`;
+      ${fh ? "Recommendation trends from your Finnhub key are below." : "With a free Finnhub key, US stocks also show Finnhub's recommendation trends."}</p></div>`;
 }
 
 async function peersHtml(sym, r) {
@@ -1793,7 +1855,7 @@ async function peersHtml(sym, r) {
   if (!top.some((x) => x.s === sym)) top.push(r);
   const med = (k) => { const v = peers.map((x) => x[k]).filter(ok).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
   return table([
-    { h: "★", f: (x) => starBtn(x.s) }, { h: "Symbol", f: (x) => routeLink("financials", x.s) }, { h: "Name", cls: "clip", f: (x) => raw(x.n || "") },
+    { h: "Star", f: (x) => starBtn(x.s) }, { h: "Symbol", f: (x) => routeLink("financials", x.s) }, { h: "Name", cls: "clip", f: (x) => raw(x.n || "") },
     { h: "Mkt cap $B", r: 1, f: (x) => num(x.cap, x.cap >= 100 ? 0 : 1) }, { h: "Fwd P/E", r: 1, f: (x) => num(x.fpe, 1) },
     { h: "ROE", r: 1, f: (x) => pct(x.roe, 0, false) }, { h: "YTD", r: 1, f: (x) => signed(x.ytd, 0) }, { h: "Score", f: (x) => bar(x.sc) },
   ], top, { rowClass: (x) => (x.s === sym ? "me" : "") }) +
@@ -1961,7 +2023,10 @@ function watchlistResearchHtml(research, model) {
 // ====================================================================================================
 const ROUTES = { global: viewGlobal, markets: viewMarkets, stock: viewStock, financials: viewFinancials,
   compare: async (view, arg) => { await need("research"); return viewCompare(view, arg); },
-  start: async (view, arg) => { await need("start"); return window.START.view(view, arg); },
+  start: async (view, arg) => { await need("risk", "start"); return window.START.view(view, arg); },
+  signals: async (view, arg) => { await need("signals"); return window.SIGNALS.view(view, arg); },
+  model: async (view, arg) => { await need("risk", "model"); return window.MODEL.view(view, arg); },
+  "case-study": async (view, arg) => { await need("risk", "evidence"); return window.EVIDENCE.view(view, arg); },
   methodology: async (view, arg) => { await need("methodology"); return window.METHOD.view(view, arg); },
   status: async (view, arg) => { await need("trust"); return window.TRUST.status(view, arg); },
   changelog: async (view, arg) => { await need("trust"); return window.TRUST.changelog(view, arg); },
@@ -1975,8 +2040,11 @@ const MOVED = { bot: "#/global", privacy: "privacy.html" };  // retired routes: 
 // Each page's title and description (quant/web/export.py writes the same ones into the static entry pages
 // /global/, /markets/, ... that search engines index). {sym} is the ticker or tickers in the address.
 const ROUTE_META = {
-  start: ["Start here", "Three one-click examples: compare big-tech peers, measure a basket's risk, and price an option classically and on a quantum simulator."],
-  global: ["Global stock screener", "Screen about 11,000 stocks, ETFs and coins in 21 markets by trend, momentum, value, quality and risk, with tonight's daily brief."],
+  start: ["Today", "Tonight's risk forecast for 12 broad funds, the model portfolio, market regimes, and search across 11,000 stocks, ETFs and coins."],
+  signals: ["Chart signals", "Tonight's chart signals from seven popular methods, with each method's real results after costs beside the market."],
+  model: ["Model portfolio", "Twelve broad funds weighted by a rule chosen on 2008 to 2017 data and tested on the years after, beside equal weight and 60/40."],
+  "case-study": ["Case study", "A forecasting and allocation test with rules fixed in advance: what was tried, what failed and what the site uses."],
+  global: ["Global stock screener", "Screen about 11,000 stocks, ETFs and coins in 21 markets by trend, momentum, value, quality and forecast risk."],
   markets: ["Market overview", "The market regime, risk score and stance, the S&P 500 shaded by regime, FRED economic indicators and breaking news."],
   stock: ["Stock chart and signals", "{sym}: price chart with indicators, returns and risk, peer percentiles and the reason behind its signal."],
   financials: ["Financials and factor model", "{sym}: fundamentals, peers, financial statements and a Fama-French factor regression computed in your browser."],
@@ -2005,13 +2073,13 @@ function routeFromPath() {
   return m && ROUTES[m[1]] ? `#/${m[1]}` : "";
 }
 // --- page state in the URL (util.js parseHash / buildHash): a copied link reproduces the view --------
-const NOW = { route: "global", params: {} };
+const NOW = { route: "start", params: {} };
 /** The "?key=value" state of the link that opened this page. */
 const pageParams = () => NOW.params;
 /** Write a view's state into the address bar (no reload, no history entry). Ignored when the visitor has
  * already moved to another route, so a slow page can't overwrite the next page's link. */
 function setPageParams(route, params, arg) {
-  if ((Util.parseHash(location.hash || routeFromPath()).route || "global") !== route && !(route === "global" && !location.hash.replace(/^#\/?/, ""))) return;
+  if ((Util.parseHash(location.hash || routeFromPath()).route || "start") !== route && !(route === "start" && !location.hash.replace(/^#\/?/, ""))) return;
   NOW.params = Object.fromEntries(Object.entries(params).map(([k, v]) => [k, Array.isArray(v) ? v.join(",") : v === undefined || v === null ? "" : String(v)]).filter(([, v]) => v !== ""));
   const h = Util.buildHash(route, arg, params);
   if (h !== location.hash) history.replaceState(null, "", h);
@@ -2029,12 +2097,10 @@ let cleanup = null;
 window.onRouteCleanup = (fn) => { cleanup = fn; };
 
 async function render() {
-  if (!location.hash.replace(/^#\/?/, "") && !routeFromPath() && !store.get("visited")) { location.replace("#/start"); return; }  // a first visit starts here
-  store.set("visited", true);
-  const parsed = Util.parseHash(location.hash || routeFromPath()), name = parsed.route || "global", arg = parsed.arg;
+  const parsed = Util.parseHash(location.hash || routeFromPath()), name = parsed.route || "start", arg = parsed.arg;
   if (parsed.rejected) toast("Part of this link wasn't valid (only tickers, numbers and the page's own settings are accepted), so it was ignored.");
   if (MOVED[name]) { location.replace(MOVED[name]); return; }
-  const route = ROUTES[name] ? name : "global";
+  const route = ROUTES[name] ? name : "start";
   Object.assign(NOW, { route, params: parsed.params });
   shareIndicators = () => {};
   setRouteMeta(route, arg);
@@ -2042,15 +2108,17 @@ async function render() {
   closeDrawer();
   await dataStatus();
   pageSources = PAGE_SOURCES[route] === undefined ? null : PAGE_SOURCES[route];
-  document.querySelectorAll("nav.tabs a[data-route]").forEach((a) => a.classList.toggle("on", a.dataset.route === route));
+  markNav(route);
   const view = $("#view");
+  if (NOW.shown !== `${route}/${arg || ""}`) window.scrollTo(0, 0);  // a new page starts at its top; redrawing the same one stays put
+  NOW.shown = `${route}/${arg || ""}`;
   view.innerHTML = '<div class="loading">Loading…</div>';
   try {
     await ROUTES[route](view, arg);
   } catch (e) {
     console.error(e);
     view.innerHTML = `<h1>Data not available</h1>${e.dataPath
-      ? `<div class="unavail"><span class="state red">● missing</span> <code>data/${esc(e.dataPath)}</code> isn't in the published site (${esc(e.message)}),
+      ? `<div class="unavail"><span class="state red">missing</span> <code>data/${esc(e.dataPath)}</code> isn't in the published site (${esc(e.message)}),
           so this page shows nothing rather than a partial chart. <a href="#/status">Data status</a> shows which nightly source or export step failed.</div>`
       : errorBox(e.dataPath ? "Part of tonight's data couldn't be loaded." : `This page couldn't load: ${e.message}`)}
       <p class="soft">The site is refreshed once a day; if this persists, the latest export may not have been published.</p>`;
@@ -2102,7 +2170,37 @@ function settingsDialog() {
   });
 }
 
+/** The menu: which page is open, and the group it belongs to. */
+function markNav(route) {
+  document.querySelectorAll("nav.tabs a[data-route]").forEach((a) => {
+    const on = a.dataset.route === route;
+    a.classList.toggle("on", on);
+    if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
+  document.querySelectorAll("nav.tabs .menu").forEach((m) => m.classList.toggle("on", !!m.querySelector("a.on")));
+}
+/** Group menus open on click, close on Escape, an outside click, focus leaving them, or a choice. */
+function bindNav() {
+  const nav = $("#nav"), btn = $("#menu"), menus = [...nav.querySelectorAll(".menu")];
+  const set = (m, open) => { m.classList.toggle("open", open); m.querySelector("button").setAttribute("aria-expanded", String(open)); m.querySelector(".menu-list").hidden = !open; };
+  const closeAll = (but) => menus.forEach((m) => { if (m !== but) set(m, false); });
+  const drawer = (open) => { nav.classList.toggle("open", open); btn.setAttribute("aria-expanded", String(open)); if (!open) closeAll(); };
+  menus.forEach((m) => {
+    m.querySelector("button").addEventListener("click", () => { closeAll(m); set(m, !m.classList.contains("open")); });
+    m.addEventListener("focusout", (e) => { if (e.relatedTarget && !m.contains(e.relatedTarget)) set(m, false); });
+  });
+  btn.addEventListener("click", () => drawer(!nav.classList.contains("open")));
+  nav.addEventListener("click", (e) => { if (e.target.closest("a")) drawer(false); });
+  document.addEventListener("click", (e) => { if (!e.target.closest(".menu")) closeAll(); if (!e.target.closest("header.top")) drawer(false); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const open = menus.find((m) => m.classList.contains("open"));
+    if (open) { set(open, false); open.querySelector("button").focus(); } else if (nav.classList.contains("open")) { drawer(false); btn.focus(); }
+  });
+}
+
 async function shell() {
+  bindNav();
   try {
     const meta = await load("meta.json");
     const updated = new Date(meta.generated_at);

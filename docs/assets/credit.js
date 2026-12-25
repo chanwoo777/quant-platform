@@ -21,7 +21,7 @@
   // Banks, insurers and brokers file no revenue line and run on borrowed money: industrial ratios don't describe them.
   const financial = (y) => !ok(y.revenue);
   const NA = { score: NaN, grade: "n/a", parts: [], missing: [] };
-  const gradeOf = (y) => (financial(y) ? NA : Q.creditScore(Q.creditRatios(y), { revenueKrw: y.revenue }));
+  const gradeOf = (y) => (financial(y) ? NA : Q.creditScore(Q.creditRatios(y), { revenueKrw: y.revenue, opIncome: y.op_income }));
 
   async function view(root, arg) {
     root.innerHTML = `<h1>Credit analysis</h1>
@@ -38,7 +38,7 @@
     try {
       C.index = C.index || await load("credit/index.json");
     } catch (e) {
-      $("#cr-out", root).innerHTML = `<div class="unavail"><span class="state amber">● not set up yet</span> The OpenDART statements aren't in this
+      $("#cr-out", root).innerHTML = `<div class="unavail"><span class="state amber">not set up yet</span> The OpenDART statements aren't in this
         export yet: the nightly job reads them once the site's owner adds a free OpenDART key. The calculator below works without them.</div>`;
       $("#cr-q", root).disabled = true;
       return;
@@ -87,10 +87,10 @@
         { h: "Change", f: (x) => (x.prev && ok(x.prev.score) ? (x.s.score < x.prev.score - 0.15 ? '<span class="pos">▲ better</span>' : x.s.score > x.prev.score + 0.15 ? '<span class="neg">▼ worse</span>' : "–") : "–") },
         { h: "Debt / EBITDA", r: 1, f: (x) => ratioText("debt_ebitda", x.r.debt_ebitda) }, { h: "EBITDA / interest", r: 1, f: (x) => ratioText("coverage", x.r.coverage) },
         { h: "EBITDA margin", r: 1, f: (x) => ratioText("ebitda_margin", x.r.ebitda_margin) }, { h: "Debt / capital", r: 1, f: (x) => ratioText("debt_capital", x.r.debt_capital) },
-      ], rows, { tall: true })}</div>
+      ], rows, { tall: true, cards: true })}</div>
       <p class="caption">Latest fiscal year in each company's annual report; "Change" compares it with the year before. Search above for a company's full analysis.</p>`;
-    plot($("#cr-dist", root), [{ type: "bar", x: Q.CREDIT_GRADES, y: counts, marker: { color: pal().series[0] }, text: counts.map(String), textposition: "outside", name: "Companies" }],
-      layout(260, { showlegend: false, yaxis: yaxis({ title: { text: "Companies" } }) }));
+    plot($("#cr-dist", root), [{ type: "bar", x: Q.CREDIT_GRADES, y: counts, marker: { color: pal().series[0] }, text: counts.map(String), textposition: "outside", cliponaxis: false, name: "Companies" }],
+      layout(260, { showlegend: false, yaxis: yaxis({ title: { text: tr("Number of companies") } }) }));
     csvFor($("#cr-list", root), () => ({ cols: ["ticker", "name", "fiscal_year", "grade", "score", "debt_ebitda", "coverage", "ebitda_margin", "debt_capital", "cfo_debt"],
       rows: rows.map((x) => [x.c.t, x.c.n, x.y.year, x.s.grade, x.s.score, x.r.debt_ebitda, x.r.coverage, x.r.ebitda_margin, x.r.debt_capital, x.r.cfo_debt]) }));
   }
@@ -120,6 +120,7 @@
       ${last.y.debt_basis === "financial liabilities" ? '<p class="caption">This company does not itemise borrowings and bonds on its balance sheet, so debt is its "financial liabilities" lines, which can also hold derivatives and other payables: leverage may look a little higher than it is.</p>' : ""}
       ${noDa ? '<p class="caption">Depreciation and amortisation aren\'t in this company\'s filed cash flow statement, so EBITDA is taken as operating income: leverage looks higher and cover lower than they are.</p>' : ""}
       ${last.s.small ? '<p class="caption">Revenue under ₩100 billion: one notch lower for scale.</p>' : ""}
+      ${last.s.capped ? '<p class="caption">The business made an operating loss, so the grade is held at BB or lower however little it owes.</p>' : ""}
       <div class="grid g2">
         <div><h2>Scorecard, FY${last.y.year}${fresh(src)}</h2>${scorecard(last.s)}</div>
         <div><h2>Stress test</h2>
@@ -156,7 +157,7 @@
   }
 
   function scorecard(s) {
-    return table([{ h: "Ratio", f: (p) => esc(p.label) }, { h: "Value", r: 1, f: (p) => ratioText(p.id, p.value) },
+    return table([{ h: "Ratio", f: (p) => esc(p.label) }, { h: "Figure", r: 1, f: (p) => ratioText(p.id, p.value) },
       { h: "Band", f: (p) => (p.grade ? badge(Q.CREDIT_GRADES[p.grade - 1]) : "–") }, { h: "Weight", r: 1, f: (p) => pct(p.weight, 0, false) }], s.parts);
   }
 

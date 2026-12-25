@@ -1085,7 +1085,7 @@
     return 7;
   }
   /** The weighted grade: AAA/AA+/.../CCC, with each factor's band. revenueKrw adds the small-company notch. */
-  function creditScore(ratios, { revenueKrw = null } = {}) {
+  function creditScore(ratios, { revenueKrw = null, opIncome = null } = {}) {
     const parts = CREDIT_FACTORS.map((f) => ({ id: f.id, label: f.label, weight: f.weight, value: ratios[f.id], grade: factorGrade(f, ratios[f.id]) }));
     const used = parts.filter((p) => p.grade !== null);
     if (used.length < 3) return { score: NaN, grade: "n/a", parts, missing: parts.filter((p) => p.grade === null).map((p) => p.id) };
@@ -1093,7 +1093,10 @@
     let score = sum(used.map((p) => p.weight * p.grade)) / w;
     const small = isNum(revenueKrw) && revenueKrw < SMALL_REVENUE_KRW;
     if (small) score = Math.min(7, score + 1 / 3);
-    return { score, grade: gradeLabel(score), parts, small, missing: parts.filter((p) => p.grade === null).map((p) => p.id) };
+    // A company losing money from its business can't grade well on a clean balance sheet alone: BB at best, B when EBITDA is negative too.
+    const floor = isNum(ratios.ebitda) && ratios.ebitda <= 0 ? 6 : isNum(opIncome) && opIncome < 0 ? 5 : 1, capped = score < floor;
+    if (capped) score = floor;
+    return { score, grade: gradeLabel(score), parts, small, capped, missing: parts.filter((p) => p.grade === null).map((p) => p.id) };
   }
   /** Score to notch: 1.0 AAA, 1.67 AA+, 2.0 AA, 2.33 AA-, 2.67 A+, ... 6.67 CCC+, 7.0 CCC (AAA has no modifiers). */
   function gradeLabel(score) {

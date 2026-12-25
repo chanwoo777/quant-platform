@@ -58,7 +58,7 @@
         { h: "Notes", cls: "wrap-text", f: (s) => [s.error ? `<span class="neg">${esc(s.error)}</span>` : "", esc(s.note || ""), s.file ? `<span class="muted" translate="no">${esc(s.file)}</span>` : ""].filter(Boolean).join("<br>") },
       ], sources)}
       <h2>Quality checks${sb}</h2>
-      <p class="caption">Fail-soft checks on each price table (quant/web/quality.py). A failing series is never dropped silently: its symbol carries a ⚠ in the
+      <p class="caption">Fail-soft checks on each price table (quant/web/quality.py). A failing series is never dropped silently: its symbol carries a warning mark in the
         screener and a note on its pages. A check that errors is listed here and the others still run.</p>
       ${table([
         { h: "Source", f: (r) => esc(r.src) }, { h: "Check", f: (r) => esc(CHECK_NAME[r.check] || r.check) },
@@ -98,6 +98,16 @@
 
   // --- Signal track record (#/track-record): track.json, from quant/web/track.py ----------------------
   const SIG_ORDER = ["BUY", "HOLD", "AVOID"];
+  /** Whether the labels have sorted the names the way they claim, in one sentence, at the longest horizon with data. */
+  function ranking(t) {
+    const hs = Object.entries(t.horizons || {}).filter(([, p]) => ["BUY", "AVOID"].every((s) => p[s] && ok(p[s].avg_excess)));
+    if (!hs.length) return "";
+    const [h, p] = hs[hs.length - 1], good = p.BUY.avg_excess > p.AVOID.avg_excess;
+    return `<p style="max-width:75ch"><b>${good ? "So far the labels point the right way." : "So far the labels point the wrong way."}</b>
+      <span>${`After ${h} trading days, names labelled Positive are ${pct(p.BUY.avg_excess, 2)} against their market and names labelled Negative ${pct(p.AVOID.avg_excess, 2)}.`}</span>
+      <span>${good ? "The gap is still small enough to be luck." : "Read them as a description of the past, not as a forecast."}</span></p>`;
+  }
+
   async function trackRecord(view) {
     const t = await load("track.json");
     const min = t.min_observations || 60;
@@ -118,6 +128,7 @@
           t.verify && t.verify.ok ? `${t.verify.entries} files match their SHA-256` : esc((t.verify && t.verify.problems || []).join("; ")))}
         ${kpi("Benchmarks", "Market index", "S&P 500 for the US, BTC for coins, …")}
       </div>
+      ${ranking(t)}
       ${Object.entries(t.horizons || {}).map(([h, per]) => `
         <h2>After ${esc(h)} trading days${fresh("track")}</h2>
         ${table([

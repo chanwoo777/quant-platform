@@ -123,9 +123,10 @@
     await need("live");
     const rows = await Promise.all(list.map(async (h) => Object.assign({}, h, { row: await rowFor(h.sym).catch(() => null) })));
     try {
+      P.fx = Object.assign({ USD: 1 }, ((await load("meta.json").catch(() => ({}))).global || {}).fx);  // last night's rates, until live ones answer
       const [q, fx] = await Promise.all([window.LIVE.quotes(list.map((h) => h.sym)),
         window.LIVE.fxRates(rows.map((r) => (r.row && r.row.cur) || "USD"))]);
-      Object.assign(P.quotes, q); P.fx = fx; P.error = "";
+      Object.assign(P.quotes, q); Object.assign(P.fx, fx); P.error = "";
     } catch (e) { console.warn("portfolio quotes", e); P.error = "Live prices are unavailable right now; showing the last prices loaded or the nightly close."; }
     P.checked = new Date();
     if (!out.isConnected) return;
@@ -134,7 +135,7 @@
       return { sym: r.sym, qty: r.qty, cost: r.cost, cur, fx: P.fx[cur], price: live ? q.price : r.row ? r.row.px : NaN, prev: live ? q.prev : NaN,
         source: live ? q.source : r.row && ok(r.row.px) ? "nightly close" : "no price", name: r.row ? r.row.n : "", sig: r.row ? r.row.sig : "N/A",
         sec: r.row ? (r.row.a === "s" ? r.row.sec || "Other" : CLASS_NAME[r.row.a] || "Other") : "Not in universe", cls: r.row ? CLASS_NAME[r.row.a] || r.row.a : "Unknown",
-        m: r.row ? r.row.m : "Unknown" };
+        m: r.row ? r.row.m : "Unknown", fv: r.row ? r.row.fv : null };
     });
     const sum = Q.portfolioSummary(input);
     draw(root, out, sum, full);
@@ -146,13 +147,15 @@
     const live = { provider: "CNBC / Binance live quotes", label: "Prices loaded in your browser", live: true, error: P.error || undefined };
     const missingFx = s.rows.filter((r) => !ok(r.fx) && r.cur !== "USD").map((r) => r.cur);
     const effN = s.hhi > 0 ? 1 / s.hhi : NaN;
+    const known = s.rows.filter((r) => ok(r.weight) && ok(r.fv)), share = known.reduce((a, r) => a + r.weight, 0);
+    const risk = share > 0.8 ? known.reduce((a, r) => a + r.weight * r.fv, 0) / share : null;  // an upper bound: volatility is subadditive
     const body = `
       <div class="grid g5">
         ${kpi("Value (USD)", money(s.total, 2), s.unpriced ? `${s.unpriced} holding${s.unpriced > 1 ? "s" : ""} without a price` : `${s.rows.length} holdings`)}
         ${kpi("Today", `<span class="${tone(s.day)}">${money(s.day, 2)}</span>`, pct(s.dayPct, 2))}
         ${kpi("Unrealised profit / loss", `<span class="${tone(s.pnl)}">${money(s.pnl, 2)}</span>`, pct(s.pnlPct, 1), "Value minus what you paid, for holdings with a cost per share")}
-        ${kpi("Largest holding", s.largest ? esc(s.largest.sym) : "–", s.largest ? pct(s.largest.weight, 1, false) : "", "Its share of the portfolio's value")}
-        ${kpi("Diversification", ok(effN) ? num(effN, 1) : "–", "effective number of holdings", "1 / sum of squared weights (inverse Herfindahl): 1 means everything is in one holding")}
+        ${kpi("Largest holding", s.largest ? `${esc(s.largest.sym)} ${pct(s.largest.weight, 0, false)}` : "–", ok(effN) ? `spread like ${num(effN, 1)} equal holdings` : "", "1 / sum of squared weights (inverse Herfindahl): 1 means everything is in one holding")}
+        ${kpi("Forecast risk", risk === null ? "–" : `≤ ${pct(risk, 0, false)}`, risk === null ? "no forecast for these holdings" : "a year, if they all moved together", "The value-weighted average of each holding's forecast. Holdings rarely move in step, so the mix should swing less than this.", "forecast-risk")}
       </div>
       ${s.largest && s.largest.weight > 0.25 ? `<p class="risk-note" role="note">${esc(s.largest.sym)} is ${pct(s.largest.weight, 0, false)} of the portfolio: one holding's moves dominate its value.</p>` : ""}
       ${P.error ? `<p class="caption">${esc(P.error)}</p>` : ""}
@@ -166,13 +169,14 @@
         { h: "Price", r: 1, f: (r) => `${ok(r.price) ? num(r.price, r.price >= 1000 ? 0 : 2) : "–"} <span class="muted">${esc(r.cur)}</span>` },
         { h: "Today", r: 1, f: (r) => `<span class="${tone(r.dayPct)}">${pct(r.dayPct, 2)}</span>` },
         { h: "Value (USD)", r: 1, f: (r) => money(r.value, 0) }, { h: "Weight", r: 1, f: (r) => pct(r.weight, 1, false) },
+        { h: "Forecast risk", r: 1, f: (r) => riskChip(r.fv) },
         { h: "Profit / loss", r: 1, f: (r) => `<span class="${tone(r.pnl)}">${money(r.pnl, 0)}</span>` },
         { h: "P/L %", r: 1, f: (r) => `<span class="${tone(r.pnlPct)}">${pct(r.pnlPct, 1)}</span>` },
         { h: "Price from", cls: "clip", f: (r) => `<span class="muted">${esc(r.source)}</span>` },
-        { h: "", f: (r) => `<button class="btn q-small" type="button" data-del="${esc(r.sym)}" aria-label="${esc(tr(`Remove ${r.sym}`))}">✕</button>` },
+        { h: "", f: (r) => `<button class="btn q-small" type="button" data-del="${esc(r.sym)}" aria-label="${esc(tr(`Remove ${r.sym}`))}">${icon("close")}</button>` },
       ], s.rows.slice().sort((a, b) => (ok(b.value) ? b.value : -1) - (ok(a.value) ? a.value : -1)), { tall: true })}</div>
       <p class="caption">Prices checked ${esc(stamp)}, every minute while this tab is open. Costs are in each listing's own currency; values and
-        profit are in US dollars at today's exchange rate, so a currency move shows up as profit or loss too. ${SIGNAL_NOTE}</p>
+        profit are in US dollars at today's exchange rate, so gains or losses from the currency since you bought are not counted. ${SIGNAL_NOTE}</p>
       <div class="grid g2">
         <div><h2>Allocation${fresh(live)}</h2><div class="chart" id="pt-pie" style="min-height:320px"></div></div>
         <div><h2>Exposure${fresh(live, "scores")}</h2>

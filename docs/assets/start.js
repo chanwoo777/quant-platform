@@ -1,6 +1,6 @@
-/* Start here (#/start): where a first-time visitor lands. Three guided examples, each one click: the
- * link opens the right page with its state already filled in (util.js buildHash), so the same links
- * also work when shared.
+/* Today (#/start): the site's front page. Tonight's risk as a depth profile, the model portfolio, search, market
+ * regimes and what the chart signals are worth; three guided examples below (util.js buildHash fills in their pages,
+ * so the same links work when shared).
  */
 (function (root) {
   "use strict";
@@ -8,55 +8,73 @@
   const PEERS = ["005930.KS", "000660.KS", "TSM", "AAPL", "NVDA"];
   const BASKET = ["005930.KS", "AAPL", "NVDA", "TSM", "MSFT"];
   const EXAMPLES = [
-    { id: "peers", icon: "⇄", title: "Compare Samsung-style big tech peers",
-      what: "Samsung Electronics next to SK hynix, TSMC, Apple and Nvidia: returns, risk, factor exposures, margins and how closely they move together.",
-      href: Util.buildHash("compare", PEERS.join(","), { years: 2, model: "FF3", cw: "1Y", co: "cluster" }), cta: "Compare the five" },
-    { id: "risk", icon: "⚠", title: "How risky is my basket?",
-      what: "A $10,000 basket split equally across Samsung, Apple, Nvidia, TSMC and Microsoft: the worst day in 20 (VaR) and the average of the days beyond it (CVaR), from two years of prices. Add or drop stocks and the numbers follow.",
-      href: Util.buildHash("quantum", "risk", { syms: BASKET.join(","), w: BASKET.map(() => 20).join(","), look: 500, amt: 10000 }), cta: "Measure the risk" },
-    { id: "option", icon: "⚛", title: "Price an option and see the quantum version",
-      what: "A 90-day call on Apple priced three ways: the Black-Scholes formula, a Monte Carlo simulation, and the nightly quantum amplitude-estimation run, with how many steps each needs for the same accuracy.",
-      href: Util.buildHash("quantum", "options", { sym: "AAPL", days: 90, kind: "call", win: 126, n: 100000 }), cta: "Price the option" },
+    { id: "peers", title: "Compare Samsung with its rivals", what: "Samsung Electronics, SK hynix, TSMC, Apple and Nvidia side by side: returns, risk, margins and how closely they move together.",
+      href: Util.buildHash("compare", PEERS.join(","), { years: 2, model: "FF3", cw: "1Y", co: "cluster" }) },
+    { id: "risk", title: "Measure the risk of a basket", what: "$10,000 split equally across five technology stocks: the worst day in 20, and the average of the days beyond it.",
+      href: Util.buildHash("quantum", "risk", { syms: BASKET.join(","), w: BASKET.map(() => 20).join(","), look: 500, amt: 10000 }) },
+    { id: "option", title: "Price an option three ways", what: "A 90-day call on Apple from the Black-Scholes formula, a simulation, and a simulated quantum computer.",
+      href: Util.buildHash("quantum", "options", { sym: "AAPL", days: 90, kind: "call", win: 126, n: 100000 }) },
   ];
 
+  const reading = (F) => {
+    const s = [...F].sort((a, b) => a.vol - b.vol), spy = F.find((f) => f.s === "SPY"), top = s[s.length - 1];
+    if (!spy) return "";
+    const up = ok(spy.vol_month_ago) ? spy.vol / spy.vol_month_ago - 1 : 0;
+    const change = up > 0.1 ? "That is rougher than a month ago." : up < -0.1 ? "That is calmer than a month ago." : "That is about the same as a month ago.";
+    return `<span>For the next month, the model expects US large companies to swing at</span> <span class="keep">${riskChip(spy.vol)}.</span> <span>${change}</span>
+      <span>The roughest of the 12 funds is</span> <b>${esc(window.RISK.name(top.s))}</b>, <span class="keep">${riskChip(top.vol)}.</span>`;
+  };
+
   async function view(el) {
+    const [meta, model, sig, briefs] = await Promise.all([load("meta.json"), load("model.json").catch(() => null), load("signals.json").catch(() => null), load("briefs.json").catch(() => null)]);
+    const F = model ? model.funds.filter((f) => ok(f.vol)) : [];
+    const g = meta.global || { regimes: [] };
     el.innerHTML = `
-      <div class="st-hero">
-        <h1>Start here</h1>
-        <p class="soft">A free research site for stocks, ETFs and coins in 21 markets, built from public data and updated every night. Pick one of these
-          to see what it does: each opens a page with everything already filled in. Change anything, then share the address: the link opens the same view.</p>
+      <section class="today" style="margin-top:28px">
+        <div><h1 style="margin-top:0">How rough are the markets?</h1>
+          ${F.length ? `<p class="lead">${reading(F)}</p>` : '<p class="lead">Free research on about 11,000 stocks, ETFs and coins, rebuilt every night.</p>'}</div>
+        <div><p style="margin:0 0 6px"><b>Look up a stock, ETF or coin</b></p><div id="t-search">${searchBox("Apple, 삼성전자, BTC…")}</div>
+          <p class="caption">Search in English or Korean. Every stock page has a risk forecast.</p></div>
+      </section>
+      ${F.length ? `<div id="t-bed" style="margin-top:14px"></div>` : ""}
+      <div class="grid g2" style="margin-top:34px">
+        ${model ? `<section><h2 style="margin-top:0">Model portfolio${fresh({ provider: "Nightly model", label: "Model portfolio", asOf: model.as_of, expect: 1 })}</h2>
+          <p class="soft" style="margin-top:0">A rule chosen on 2008 to 2017 and then tested on the years after, not a recommendation.</p>
+          <ul class="rows">${model.funds.concat(model.cash > 0.001 ? [{ s: "BIL", w: model.cash }] : []).filter((f) => f.w > 0.001).sort((a, b) => b.w - a.w).slice(0, 5).map((f) => `<li><span><b>${esc(f.s)}</b> <span class="soft">${esc(window.RISK.name(f.s))}</span></span><b class="num">${pct(f.w, 0, false)}</b></li>`).join("")}</ul>
+          <p><a class="btn" href="#/model">See all weights and test results</a></p></section>` : ""}
+        <section><h2 style="margin-top:0">Market regimes ${mq("regimes-global")}${fresh("scores", "yahoo-prices")}</h2>
+          <ul class="rows">${g.regimes.slice(0, 8).map((r) => `<li><b>${esc(r.market)}</b><span><span class="badge ${{ Bull: "good", Bear: "bad", Sideways: "warn" }[r.trend] || ""}">${esc(r.trend)}</span> <span>1 month</span> ${signed(r.ret_1m, 1)}</span></li>`).join("")}</ul>
+          <p><a class="btn" href="#/markets">Market overview</a></p></section>
       </div>
-      <div class="grid g3 st-cards">${EXAMPLES.map((x, i) => `
-        <div class="card st-card" data-example="${x.id}">
-          <span class="st-icon" aria-hidden="true">${x.icon}</span><span class="st-n">${i + 1}</span>
-          <h2 data-nofresh><a href="${esc(x.href)}">${esc(x.title)}</a></h2>
-          <p class="soft">${esc(x.what)}</p>
-          ${x.id === "peers" ? '<div class="st-mini" id="st-mini"></div>' : ""}
-          <a class="btn primary st-go" href="${esc(x.href)}">${esc(x.cta)} →</a>
-        </div>`).join("")}
-      </div>
-      <h2 data-nofresh>Or look around</h2>
-      <div class="grid g4 st-more-links">
-        ${[["#/global", "Global screener", "Every stock ≥ $1B, liquid ETF and top coin, with tonight's daily brief"],
-           ["#/live/BTCUSDT", "Live chart", "A TradingView-style chart with indicators, drawing tools and price alerts"],
-           ["#/track-record", "Signal track record", "How the positive / neutral / negative signal labels did afterwards, logged live"],
-           ["#/methodology", "Methodology", "How every number is calculated, with the formula and the code"]].map(([h, t, d]) =>
-          `<a class="card st-link" href="${h}"><b>${esc(t)}</b><span class="soft">${esc(d)}</span></a>`).join("")}
-      </div>
+      ${briefs ? '<div id="t-brief" style="margin-top:34px"></div>' : ""}
+      ${sig ? signalsCard(sig) : ""}
+      <h2>Your watchlist</h2>
+      <div id="t-watch" class="reserve-watch" data-watch-panel="stock"><div class="card wl-panel"><div class="loading small">Loading your watchlist…</div></div></div>
+      <h2>Three things to try</h2>
+      <ul class="rows">${EXAMPLES.map((x) => `<li data-example="${x.id}" style="display:block"><a href="${esc(x.href)}"><b>${esc(x.title)}</b></a><div class="soft">${esc(x.what)}</div></li>`).join("")}</ul>
       <p class="soft st-feedback">Found something wrong, or want a feature for your class or project?
-        <a href="https://github.com/chanwoo777/quant-platform/issues/new/choose" target="_blank" rel="noopener noreferrer">Suggest a feature or report a bug on GitHub</a>: there are forms for bugs, data errors and ideas.</p>
-      <p class="caption">This page opens first on your first visit; after that the site starts on Global. It's always under <b>Start</b> in the menu.
-        ${SIGNAL_NOTE}</p>`;
-    const box = el.querySelector("#st-mini");
-    if (box) setTimeout(() => fillPeers(box), 0);
+        <a href="https://github.com/chanwoo777/quant-platform/issues/new/choose" target="_blank" rel="noopener noreferrer">Suggest a feature or report a bug on GitHub</a>.</p>`;
+    bindSearch($("#t-search", el), (s) => { location.hash = `#/stock/${encodeURIComponent(s)}`; });
+    watchPanel($("#t-watch", el));
+    if (briefs) drawBrief($("#t-brief", el), briefs);
+    const bed = $("#t-bed", el);
+    if (bed) {
+      let was = 0;
+      const draw = () => { const w = bed.clientWidth; if (w && Math.abs(w - was) > 8) { was = w; bed.innerHTML = window.RISK.seabed(model.funds, w); } };
+      draw();
+      window.addEventListener("resize", draw);
+      window.onRouteCleanup(() => window.removeEventListener("resize", draw));
+    }
   }
 
-  /** The peers' year-to-date moves, once the screener has loaded (the page doesn't wait for it). */
-  async function fillPeers(box) {
-    const peers = (await Promise.all(PEERS.map((s) => rowFor(s).catch(() => null)))).filter(Boolean);
-    if (!box.isConnected || !peers.length) return;
-    box.innerHTML = `${peers.map((r) => `<span><b>${esc(r.s)}</b> <span class="${tone(r.ytd)}">${pct(r.ytd, 0)}</span></span>`).join("")}
-      <span class="muted">year to date${fresh("scores")}</span>`;
+  function signalsCard(sig) {
+    const R = Object.values(sig.methods).map((m) => m.results).filter(Boolean);
+    if (!R.length) return "";
+    const med = R.filter((r) => r.median < 0).length, ahead = R.filter((r) => r.mean > r.index_mean).length;
+    return `<h2>Chart signals, honestly</h2>
+      <p class="soft" style="max-width:75ch"><span>${`Of the ${R.length} popular chart methods this site runs, the typical trade lost money after costs in ${med}.`}</span>
+        <span>${`On average, ${ahead} of ${R.length} did better than holding the S&P 500 over the same days.`}</span> <span>The page shows the signals beside these results.</span></p>
+      <p><a class="btn" href="#/signals">Signals and results</a></p>`;
   }
 
   root.START = { view, EXAMPLES };

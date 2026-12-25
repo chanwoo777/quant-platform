@@ -297,7 +297,7 @@ async function drawCorrelationPanel(el, syms) {
   st.pairsList = [];
   for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) st.pairsList.push({ a: names[i], b: names[j], rho: C[i][j] });
   st.pairsList.sort((x, y) => y.rho - x.rho);
-  const color = (r) => (r >= 0 ? `rgba(42,120,214,${(0.12 + 0.68 * r).toFixed(3)})` : `rgba(227,73,72,${(0.12 + 0.68 * -r).toFixed(3)})`);
+  const color = (r) => (r >= 0 ? `rgba(20,120,166,${(0.12 + 0.68 * r).toFixed(3)})` : `rgba(208,86,31,${(0.12 + 0.68 * -r).toFixed(3)})`);
   body.innerHTML = `
     <div class="grid g3 corr-kpis">
       ${kpi("Average pairwise correlation", num(st.average, 2), `${st.pairs} pairs`)}

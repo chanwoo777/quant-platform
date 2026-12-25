@@ -79,3 +79,10 @@ def test_translation_engine(tmp_path):
     assert out["sentence"] == "가격 2026. 10. 27. 기준 · 2026. 10. 28. 13:00 UTC 갱신"
     assert out["why"].startswith("긍정 신호: 가치 99/100; 12-1 모멘텀 +56% (88/100).") and "한국이(가) 약세 국면입니다" in out["why"]
     assert out["unknown"] == "Something with no entry 42"  # stays English, and is reported as missing
+
+
+def test_the_korean_font_has_every_letter_the_interface_uses():
+    """docs/assets/fonts/qp-hangul.woff2 is a subset; hangul_in_font.txt lists its letters (written when it is rebuilt)."""
+    have = set((Path(__file__).parent / "hangul_in_font.txt").read_text(encoding="utf-8"))
+    text = "".join(p.read_text(encoding="utf-8") for p in [*ASSETS.glob("*.js"), *DOCS.glob("*.html")])
+    assert not {c for c in text if "가" <= c <= "힣"} - have
