@@ -209,3 +209,18 @@ Lower is better. The ratio is the method's estimate over the real swing, the mid
 - **Worth knowing:** on the choosing dates one average correlation did as well. The factors won later, mostly on Korean and one-sector portfolios.
 - **It leans low where holdings are alike:** 14% under for one US sector, 10% under for Korean stocks. The page says so and keeps the ceiling.
 - **The old ceiling was 44% to 89% too high** for ordinary portfolios of 4 to 12 holdings.
+
+---
+
+# Part 6: does the risk formula work for coins? (written 26 December 2026, before running it)
+Coins have no risk forecast on the site, so the tracker leaves them out. The formula was fitted on funds and stocks only.
+
+- **On trial:** the site's formula exactly as it is (`quant/universe/risk_har.json`, nothing refitted), with a year of 365 days.
+- **Coins:** the 40 largest in the site's list today with at least three years of Yahoo candles, leaving out any whose price moved
+  less than 1% a day on average (coins tied to the dollar or to gold).
+- **Truth and grid:** realised daily variance of the next 21 days, from every fifth day of 2019 to 2026.
+- **Compared with:** the plain averages of the last 21 and 63 days.
+- **Use it if all hold:** lower QLIKE than both averages; Diebold-Mariano t against the 21-day average below -2; total actual variance over
+  total forecast variance between 0.8 and 1.25 for the middle coin; and its 90% ranges hold between 85% and 95% of the outcomes 21 days later.
+- One run, nothing to choose. If it fails, coins stay without a forecast. Today's largest coins are survivors, which flatters returns
+  more than it flatters risk, but it is still a bias.
