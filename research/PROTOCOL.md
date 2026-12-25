@@ -121,3 +121,19 @@ Test years: 2018-01-01 to 2026-12-24. The chosen rule came **19 of 19**.
 - Disclosure: `short_history.py`, which checks the one-year version of log-HAR used on stock pages, had already been run on 60
   stocks after 2018 before Part 1 was scored. It compared log-HAR with simple averages only, never with Chronos-3, and the
   choice in Part 1 was made from development years alone by the written rule, so it did not change the decision.
+
+---
+
+# Part 3: does the risk dial do what it says? (written 26 December 2026, 01:58 KST, before it was run)
+The Portfolio lab lets a visitor hold a portfolio's forecast swing to a limit by moving money to Treasury bills. This checks that tool.
+The years are not unseen any more, so this is a check of a mechanism, not a search for a better portfolio, and nothing is chosen from it.
+
+- **What runs:** 60/40 and equal weight; limits of 6%, 8% and 10% a year; all six are reported. At each month's last close the
+  share in the portfolio is the limit divided by its forecast swing, at most 1; the rest is Treasury bills. Traded at the next close, 0.1%.
+- **Forecast:** the stock-page model (one-year log-HAR), its coefficients refitted every 63 sessions on earlier years only, with two-year shrunk
+  correlations, as on the page. The same dial driven by the plain average of the last 21 days runs beside it.
+- **Compared with:** no limit, and a fixed share in Treasury bills equal to the dial's own average. The fixed share is the fair
+  comparison: it takes the same average risk without any forecast.
+- **Question 1, does it hold?** Real swing over the whole period and by calendar quarter, against the limit.
+- **Question 2, does timing help?** Sharpe ratio and deepest fall against the fixed share, with the block-bootstrap range.
+- **Reported for** July 2008 to 2017 and 2018 to 2026 separately. The page will say what is found, including if a fixed share does as well.
