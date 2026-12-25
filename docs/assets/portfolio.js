@@ -142,6 +142,25 @@
     if (!document.hidden) P.timer = setTimeout(() => refresh(root, false), EVERY);
   }
 
+  /** White or dark ink, whichever reads better on a #rrggbb fill. */
+  function inkOn(hex) {
+    const l = [1, 3, 5].map((k) => { const v = parseInt(hex.slice(k, k + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2] > 0.2 ? "#0c1f2b" : "#ffffff";
+  }
+  /** Which holdings carry the risk: weight times forecast risk, and the weights that would even it out (inverse volatility). */
+  function riskSplit(rows) {
+    const R = rows.filter((r) => ok(r.weight) && r.weight > 0 && ok(r.fv) && r.fv > 0);
+    if (R.length < 2) return "";
+    const left = rows.filter((r) => ok(r.weight) && r.weight > 0 && !(ok(r.fv) && r.fv > 0));
+    const total = R.reduce((a, r) => a + r.weight * r.fv, 0), inv = R.reduce((a, r) => a + 1 / r.fv, 0), held = R.reduce((a, r) => a + r.weight, 0);
+    const L = R.map((r) => ({ sym: r.sym, weight: r.weight, fv: r.fv, share: (r.weight * r.fv) / total, even: (held / r.fv) / inv })).sort((a, b) => b.share - a.share);
+    return `<h2>Where the risk sits ${mq("forecast-risk")}</h2>
+      <p class="soft" style="max-width:75ch"><span>${`${esc(L[0].sym)} is ${pct(L[0].weight, 0, false)} of the value and ${pct(L[0].share, 0, false)} of the risk.`}</span> <span>The last column shows the weights at which every holding would add about the same risk.</span></p>
+      ${table([{ h: "Symbol", f: (r) => routeLink("stock", r.sym) }, { h: "Forecast risk", f: (r) => riskChip(r.fv) }, { h: "Weight", r: 1, f: (r) => pct(r.weight, 1, false) },
+        { h: "Share of the risk", r: 1, f: (r) => pct(r.share, 1, false) }, { h: "Weight for equal risk", r: 1, f: (r) => pct(r.even, 1, false) }], L, { cards: true })}
+      <p class="caption">${left.length ? `<span>${`Left out, because there is no forecast for them: ${left.map((r) => esc(r.sym)).join(", ")}.`}</span> ` : ""}<span>Risk here is each weight times that holding's forecast swing. It leaves out how the holdings move together, and it says nothing about returns. This is arithmetic on your own list, not a recommendation.</span></p>`;
+  }
+
   function draw(root, out, s, full) {
     const c = pal(), stamp = P.checked ? P.checked.toLocaleTimeString() : "";
     const live = { provider: "CNBC / Binance live quotes", label: "Prices loaded in your browser", live: true, error: P.error || undefined };
@@ -177,6 +196,7 @@
       ], s.rows.slice().sort((a, b) => (ok(b.value) ? b.value : -1) - (ok(a.value) ? a.value : -1)), { tall: true })}</div>
       <p class="caption">Prices checked ${esc(stamp)}, every minute while this tab is open. Costs are in each listing's own currency; values and
         profit are in US dollars at today's exchange rate, so gains or losses from the currency since you bought are not counted. ${SIGNAL_NOTE}</p>
+      <section id="pt-split">${riskSplit(s.rows)}</section>
       <div class="grid g2">
         <div><h2>Allocation${fresh(live)}</h2><div class="chart" id="pt-pie" style="min-height:320px"></div></div>
         <div><h2>Exposure${fresh(live, "scores")}</h2>
@@ -194,7 +214,7 @@
       history(out, s);
     } else {
       const tmp = document.createElement("div"); tmp.innerHTML = body;  // a quote refresh: swap the numbers, keep the charts
-      for (const id of ["pt-table"]) $(`#${id}`, out).replaceWith($(`#${id}`, tmp));
+      for (const id of ["pt-table", "pt-split"]) $(`#${id}`, out).replaceWith($(`#${id}`, tmp));
       out.querySelector(".grid.g5").replaceWith(tmp.querySelector(".grid.g5"));
     }
     out.querySelectorAll(".pt-edit").forEach((inp) => inp.addEventListener("change", () => {
@@ -207,9 +227,9 @@
     out.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => {
       save(holdings().filter((h) => h.sym !== b.dataset.del)); refresh(root, true);
     }));
-    const priced = s.rows.filter((r) => ok(r.value) && r.value > 0);
+    const priced = s.rows.filter((r) => ok(r.value) && r.value > 0).sort((a, b) => b.value - a.value);
     plot($("#pt-pie", out), [{ type: "pie", hole: 0.55, labels: priced.map((r) => r.sym), values: priced.map((r) => r.value), sort: true, direction: "clockwise",
-      textinfo: "label+percent", hovertemplate: "%{label}: $%{value:,.0f} (%{percent})<extra></extra>", marker: { colors: c.series }, name: "Allocation" }],
+      textinfo: "label+percent", hovertemplate: "%{label}: $%{value:,.0f} (%{percent})<extra></extra>", marker: { colors: c.series }, insidetextfont: { color: priced.map((_, i) => inkOn(c.series[i % c.series.length])) }, name: "Allocation" }],
     layout(320, { showlegend: false, margin: { l: 8, r: 8, t: 8, b: 8 } }));
     drawExposure(out, s);
     csvFor($("#pt-table", out), () => ({ cols: ["symbol", "name", "quantity", "cost_per_share", "currency", "price", "price_source", "value_usd", "weight", "pnl_usd", "pnl_pct"],
