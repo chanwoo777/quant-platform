@@ -33,3 +33,9 @@ no-change forecast in 0 of 160 cases.
 - **Rule:** the method with the highest development Sharpe ratio (2008 to 2017) becomes the platform's model portfolio.
   Its hold-out result (2018 to 2026) is published beside equal weight and 60/40, good or bad, with a block-bootstrap
   confidence interval for the difference and the number of methods tried.
+
+## Amendment 1 (written before any result was seen)
+Chronos-3's published training data runs to 15 January 2025, and its makers do not say whether it contains market data.
+Results before that date may therefore flatter it. The hold-out is reported whole and again for 16 January 2025 onwards,
+the only stretch that is certainly unseen by the model. If a forecast that includes Chronos-3 does not also beat
+log-HAR alone in that clean stretch, it is not adopted.
