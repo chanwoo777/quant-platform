@@ -1159,6 +1159,40 @@
     for (let p = 1; p <= 100; p++) { const v = mix(p / 100).vol; if (v < calmest.vol - 1e-12) calmest = { x: p / 100, vol: v }; }
     return { rows: xs.map((x) => { const r = mix(x); return { x, vol: r.vol, share: r.share[k] }; }), rest: mix(0.01).rest[k], calmest };
   }
+  /** A holding seen from another currency: its own swing plus its currency's, minus the home currency's, as one asset.
+   * vol, load: the asset's volatility and factor correlations. fx: {vol: {KRW: ...}, load: code => correlations}, both
+   * against the US dollar. The result has a volatility and a longer list of correlations, so portfolioRisk and
+   * tryHolding work on it unchanged. null when a needed currency has no figures (research/PROTOCOL.md, part 10). */
+  function inCurrency(vol, load, cur, home, fx) {
+    const own = majorOf(cur), codes = Object.keys(fx.vol).sort(), sides = [[own, 1], [home, -1]].filter(([c]) => c !== "USD");
+    if (own === home) return { vol, load: load && [...load, ...codes.map(() => 0)] };
+    if (!load || sides.some(([c]) => !(fx.vol[c] >= 0) || !fx.load(c))) return null;
+    const k = load.length, money = new Array(k + codes.length).fill(0);  // the currency part: factors first, then each currency's own part
+    for (const [c, sign] of sides) {
+      const l = fx.load(c);
+      l.forEach((x, i) => { money[i] += sign * fx.vol[c] * x; });
+      money[k + codes.indexOf(c)] += sign * fx.vol[c] * Math.sqrt(Math.max(0, 1 - sum(l.map((x) => x * x))));
+    }
+    const cross = sum(load.map((x, i) => x * vol * money[i])), total = Math.sqrt(Math.max(1e-12, vol * vol + sum(money.map((x) => x * x)) + 2 * cross));
+    return { vol: total, load: money.map((x, i) => (x + (i < k ? vol * load[i] : 0)) / total) };
+  }
+  const majorOf = (cur) => (cur === "GBp" ? "GBP" : cur);
+  /** What a portfolio at these weights returned over a past fall, in the home currency. moves: each holding's return in
+   * its own currency; fx: each currency's return against the US dollar over the same days. NaN moves are left out. */
+  function fallReturn(w, moves, cur, home, fx) {
+    const rate = (c) => (c === "USD" ? 1 : 1 + fx[c]);
+    let held = 0, after = 0;
+    w.forEach((x, i) => { const g = (1 + moves[i]) * rate(majorOf(cur[i])) / rate(home); if (isNum(moves[i]) && isNum(g)) { held += x; after += x * g; } });
+    return { ret: held > 0 ? after / held - 1 : NaN, covered: held / sum(w) };
+  }
+  /** How alike two portfolios are: the money in the same holdings, and the correlation of their forecast swings.
+   * Each side is [{sym, w, vol, load}] with weights adding to 1. */
+  function alike(a, b) {
+    const syms = [...new Set([...a, ...b].map((x) => x.sym))], of = (side, s) => side.find((x) => x.sym === s), any = syms.map((s) => of(a, s) || of(b, s));
+    const swing = (f) => portfolioRisk(syms.map((s) => f((of(a, s) || { w: 0 }).w, (of(b, s) || { w: 0 }).w)), any.map((x) => x.vol), any.map((x) => x.load)).vol;
+    const va = swing((x) => x), vb = swing((_, y) => y), both = swing((x, y) => x + y);
+    return { overlap: sum(syms.map((s) => Math.min((of(a, s) || { w: 0 }).w, (of(b, s) || { w: 0 }).w))), corr: va && vb ? (both ** 2 - va ** 2 - vb ** 2) / (2 * va * vb) : NaN };
+  }
   /** Weights summed by a field (sector, class, market, currency), largest first. */
   function exposure(rows, field) {
     const m = new Map();
@@ -1453,7 +1487,7 @@
     MODELS, FACTOR_LABELS, factorRegression, rollingExposures,
     adf, EG_CRITICAL, egVerdict, halfLife, pairSse, hedgeRatio, findPairs, pairsBacktest, seriesStats, pairsGrid,
     CREDIT_GRADES, CREDIT_FACTORS, SMALL_REVENUE_KRW, creditRatios, factorGrade, creditScore, gradeLabel,
-    portfolioSummary, factorLoadings, portfolioRisk, tryHolding, exposure, portfolioHistory,
+    portfolioSummary, factorLoadings, portfolioRisk, tryHolding, inCurrency, fallReturn, alike, majorOf, exposure, portfolioHistory,
     CANDLE_PATTERNS, SIGNAL_DEFAULTS, patternsAt, candleSignals, runPositions, SIGNAL_METHODS, signalMethod,
     supertrendSignals, utBot, chandelierExit, waveTrend, squeezeMomentum, rangeFilter };
   if (typeof module !== "undefined" && module.exports) module.exports = Q;

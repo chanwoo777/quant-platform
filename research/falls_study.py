@@ -3,6 +3,7 @@
     python -m research.falls_study fetch      # adjusted closes at the falls' first and last days (resumes where it stopped)
     python -m research.falls_study choose
     python -m research.falls_study judge      # once
+    python -m research.falls_study build      # quant/universe/past_falls.json for the site
 """
 
 from __future__ import annotations
@@ -116,9 +117,49 @@ def score(which: list[int]) -> dict:
     return out
 
 
+FED = {"KRW": "DEXKOUS", "HKD": "DEXHKUS", "INR": "DEXINUS", "TWD": "DEXTAUS", "SEK": "DEXSDUS", "NOK": "DEXNOUS", "JPY": "DEXJPUS", "CNY": "DEXCHUS", "CAD": "DEXCAUS", "CHF": "DEXSZUS", "DKK": "DEXDNUS"}
+WRONG = {("2181.T", 0), ("HKLD.L", 1)}  # a share price a hundredfold or more out on one of the two days: an unadjusted split in the source
+
+
+def fed_moves(code: str) -> list[float]:
+    """A currency's return against the dollar in each fall, from the Federal Reserve's H.10 release (FRED, units per dollar, no key)."""
+    d = pd.read_csv(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={code}&cosd=2008-08-01&coed=2025-04-10", index_col=0, parse_dates=True)
+    x = pd.to_numeric(d[code], errors="coerce").dropna()
+    return [float(x.loc[:a].iloc[-1] / x.loc[:b].iloc[-1] - 1) for a, b in FALLS]
+
+
+def build() -> None:
+    """quant/universe/past_falls.json: every listing's return in each fall in thousandths, estimates marked in the first number (bit i for fall i)."""
+    u, r = universe(), moves()
+    for s, i in WRONG:
+        r.loc[s, i] = np.nan
+    yahoo = {c: [1 / (1 + r.loc[f"{c}=X", i]) - 1 for i in r] for c in CURRENCIES}
+    fx, gaps = {}, {}
+    for c, own in yahoo.items():
+        fed = fed_moves(FED[c]) if c in FED else own
+        gaps[c] = max(abs(x - y) for x, y in zip(own, fed) if np.isfinite(x))
+        fx[c] = [round(10000 * (x if np.isfinite(x) else y)) for x, y in zip(own, fed)]
+    print("largest gap between Yahoo and the Federal Reserve:", {c: round(g, 4) for c, g in gaps.items() if c in FED}, fx["KRW"])
+    r = r.reindex(u.index)
+    est = stand_ins(r, u, pd.Series(np.nan, index=u.index))["peers"]
+    out = {}
+    for s in u.index:
+        row = [r.at[s, i] if np.isfinite(r.at[s, i]) else est.at[s, i] for i in r]
+        mask = sum(1 << i for i in r if not np.isfinite(r.at[s, i]) and np.isfinite(est.at[s, i]))
+        if any(np.isfinite(x) for x in row):
+            out[s] = [mask, *(None if not np.isfinite(x) else round(1000 * x) for x in row)]
+    judged = json.loads(OUT.read_text(encoding="utf-8"))
+    doc = {"built": f"{pd.Timestamp.now():%Y-%m-%d}", "falls": FALLS, "error": judged["judge"][judged["chosen"]]["error"], "fx": fx, "s": out}
+    path = ROOT / "quant" / "universe" / "past_falls.json"
+    path.write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False) + "\n", encoding="utf-8")
+    print(len(out), "listings", path.stat().st_size // 1024, "KB; estimated:", {i: sum(x[0] >> i & 1 for x in out.values()) for i in r}, "blank:", {i: sum(x[i + 1] is None for x in out.values()) for i in r})
+
+
 def main(stage: str) -> None:
     if stage == "fetch":
         return fetch()
+    if stage == "build":
+        return build()
     if stage == "choose":
         res = score(CHOOSE)
         doc = {"choose": res, "chosen": min(("peers", "beta", "half"), key=lambda k: res[k]["error"])}

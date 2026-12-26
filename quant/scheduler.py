@@ -167,6 +167,7 @@ def _daily_cycle(sizing: str, universe: bool, publish_site: bool) -> bool:
             log.info("  %s %g %s @ %.2f [%s] %s", f.side, f.shares, f.ticker, f.price, f.reason, f.rationale)
     if universe:
         universe_refresh()
+        exchange_rates()
     credit_refresh()
     signal_scan()
     model_portfolio()
@@ -240,6 +241,16 @@ def universe_refresh() -> None:
             (log.info if ok else log.error)("universe %s: %s (%.0fs)", step, detail, secs)
     except Exception:
         log.exception("universe refresh failed")
+
+
+def exchange_rates() -> None:
+    """Daily exchange rates for the Portfolio tracker's currency risk; the last good ones stay when Yahoo doesn't answer."""
+    try:
+        from quant.universe.currencies import run
+
+        run()
+    except Exception:
+        log.exception("exchange rates failed; the site keeps the last ones")
 
 
 def signal_scan() -> None:

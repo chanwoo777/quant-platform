@@ -14,6 +14,7 @@ import pandas as pd
 log = logging.getLogger(__name__)
 
 CURRENCIES = ["KRW", "EUR", "JPY", "GBP", "CNY", "HKD", "INR", "TWD", "AUD", "CAD", "CHF", "SEK", "NOK", "DKK"]
+WINDOW = 21  # sessions behind each currency's volatility, picked by the test
 MAX_JUMP = 0.12  # a one-day move beyond this in these currencies is a bad tick
 
 
@@ -48,6 +49,13 @@ def update(path: Path, start: str) -> pd.DataFrame:
     new.to_parquet(path)
     log.info("exchange rates: %d currencies to %s", new.shape[1], f"{new.index[-1]:%Y-%m-%d}")
     return new
+
+
+def run() -> pd.DataFrame:
+    """The nightly refresh: two and a half years of daily rates in data/universe/fx.parquet."""
+    from quant.universe.signals import store_dir
+
+    return update(store_dir().parent / "universe" / "fx.parquet", f"{pd.Timestamp.now() - pd.DateOffset(months=30):%Y-%m-%d}")
 
 
 def returns(fx: pd.DataFrame, index: pd.DatetimeIndex) -> pd.DataFrame:

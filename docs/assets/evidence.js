@@ -41,14 +41,16 @@
   /** The stock pages' ranges on every group of listings, one autumn (research/PROTOCOL.md, part 7). */
   function ranges(W) {
     const G = ["US large", "US middle", "US small", "US, size not recorded", "US penny", "US preferred shares", "Korea", "Japan", "Other markets", "Funds"].filter((g) => W.groups[g]).map((g) => [g, W.groups[g]]);
-    const upper = (t) => t.charAt(0).toUpperCase() + t.slice(1), state = (x) => (x.held > 0.95 ? "Too wide" : x.held < 0.85 ? "Too narrow" : "As promised");
+    const upper = (t) => t.charAt(0).toUpperCase() + t.slice(1), state = (x) => (x.held > 0.95 ? "Too wide that autumn" : x.held < 0.85 ? "Too narrow" : "As promised");
     return `${table([{ h: "Listings", f: ([g]) => `<b>${esc(upper(tr(RANGE_NAMES[g])))}</b>` }, { h: "How many", r: 1, f: ([, x]) => x.n.toLocaleString("en-US") }, { h: "90% ranges held", r: 1, f: ([, x]) => pct(x.held, 0, false) },
         { h: "Verdict", f: ([, x]) => tr(state(x)) }, { h: "On the worst date", r: 1, f: ([, x]) => pct(x.worst, 0, false) }, { h: "Error below last month's average", r: 1, f: ([, x]) => pct(x.less, 0, false) }], G, { cards: true })}
-      <p class="caption">Forecasts from ${esc(W.from)} to ${esc(W.to)}, each judged 21 sessions later. 85% to 95% counts as keeping the promise; that rule was set before the check. It is one autumn, so all listings shared the same markets. Funds missed most from the date after which the S&P 500 fell 7% in a month: when everything falls together, many ranges break at once.</p>`;
+      <p class="caption">Forecasts from ${esc(W.from)} to ${esc(W.to)}, each judged 21 sessions later. 85% to 95% counts as keeping the promise; that rule was set before the check. It is one autumn, so all listings shared the same markets. Funds missed most from the date after which the S&P 500 fell 7% in a month: when everything falls together, many ranges break at once.</p>
+      ${W.longer && W.longer.Korea ? `<p style="max-width:72ch"><span>${`Korean ranges looked too wide, so we tested narrower ones on ${W.longer.Korea.n} Korean stocks from ${W.longer.Korea.from} to ${W.longer.Korea.to}.`}</span>
+        <span>${`Over those years the ranges on the site held ${pct(W.longer.Korea.held, 0, false)} of prices, close to the promise, and the narrower ones were not clearly better.`}</span> <span>The autumn was unusually still, so nothing was changed.</span></p>` : ""}`;
   }
 
   /** Part 4: how much holdings move together (research/PROTOCOL.md, part 5). */
-  function together(G) {
+  function together(G, X) {
     const names = { factors: "Factor model, ten factors", constant: "One average correlation", together: "All move together (the old way)" }, by = Object.fromEntries(G.methods.map((m) => [m.id, m]));
     const kinds = ["US stocks", "Korean stocks", "One US sector", "Mixed"], off = (m) => kinds.map((k) => m.ratio[k] - 1), old = off(by.together), now = off(by.factors);
     return `<h2>Part 4: how much do holdings move together? ${mq("portfolio-risk")}</h2>
@@ -57,7 +59,9 @@
         <span>This one passed, so the portfolio tracker uses it.</span></p>
       ${table([{ h: "Method", f: (m) => `<b>${esc(tr(names[m.id]))}</b>` }, { h: "Error, later dates", r: 1, f: (m) => `<b>${num(m.judge, 3)}</b>` }, { h: "Error, choosing dates", r: 1, f: (m) => num(m.choose, 3) },
         ...kinds.map((k) => ({ h: k, r: 1, f: (m) => (Math.abs(m.ratio[k] - 1) < 0.005 ? "0%" : pct(m.ratio[k] - 1, 0)) }))], G.methods, { cards: true })}
-      <p class="caption">Lower error is better. The last four columns show how far the typical estimate was above (+) or below (−) the real risk. On the choosing dates one average correlation did just as well, so the lead may shrink. Every method was given the real volatility of each holding, so only the way they move together was tested.</p>`;
+      <p class="caption">Lower error is better. The last four columns show how far the typical estimate was above (+) or below (−) the real risk. On the choosing dates one average correlation did just as well, so the lead may shrink. Every method was given the real volatility of each holding, so only the way they move together was tested.</p>
+      ${X ? `<h3>Exchange rates</h3><p style="max-width:72ch"><span>${`Someone who counts in won and owns US shares also carries the dollar. Counting currencies as extra holdings cut the error by ${pct(1 - X.counted.qlike / X.ignored.qlike, 0, false)} on ${X.dates} later dates, and every kind of portfolio came within ${pct(Math.max(...Object.values(X.counted.kinds).map((k) => Math.abs(k[1] - 1))), 0, false)} of its real swing.`}</span>
+        <span>This passed too, so the tracker counts risk in the currency you choose.</span></p>` : ""}`;
   }
 
   function allocPlot(el, A, height = 400) {
@@ -73,7 +77,7 @@
   }
 
   async function view(el) {
-    const [d, s, T, G, W] = await Promise.all([load("model.json").catch(() => null), load("signals.json").catch(() => null), load("trial.json").catch(() => null), load("together-test.json").catch(() => null), load("range-check.json").catch(() => null)]);
+    const [d, s, T, G, W, X] = await Promise.all([load("model.json").catch(() => null), load("signals.json").catch(() => null), load("trial.json").catch(() => null), load("together-test.json").catch(() => null), load("range-check.json").catch(() => null), load("fx-test.json").catch(() => null)]);
     if (!d || !d.study || !d.study.volatility.rows.length) { el.innerHTML = '<h1>Case study</h1><div class="unavail">The case study appears after the next nightly update.</div>'; return; }
     const V = d.study.volatility, A = d.study.allocation, H = V.rows.filter((r) => r.horizon === 21 && r.period === "hold-out");
     const q = (m, p = "hold-out", h = 21) => (V.rows.find((r) => r.horizon === h && r.period === p && r.model === m) || {}).qlike;
@@ -129,7 +133,7 @@
       <p style="max-width:72ch"><span>${`The site also runs ${M.length} popular chart methods every night. Over ${M.reduce((t, x) => t + x.r.trades, 0).toLocaleString("en-US")} finished trades after costs, the typical trade lost money in ${M.filter((x) => x.r.median < 0).length} of ${M.length}.`}</span>
         <span>${`${M.filter((x) => x.r.mean > x.r.index_mean).length} of ${M.length} had an average above the S&P 500's over the same days.`}</span> <a href="#/signals">All results and the forward record</a></p>` : ""}
 
-      ${G ? together(G) : ""}
+      ${G ? together(G, X) : ""}
 
       <h2>What the site does because of this</h2>
       <ul class="reasons">

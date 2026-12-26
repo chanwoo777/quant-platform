@@ -134,7 +134,7 @@ header.top :focus-visible { outline-color: var(--ink-mark); }
   font-size: 0.86rem; color: var(--text-soft); white-space: nowrap; }
 .chip:hover { color: var(--text); border-color: var(--text-faint); }
 .chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
-select, input[type="search"], input[type="number"] { background: var(--surface); border: 1px solid var(--border);
+select, input[type="search"], input[type="number"], .controls input[type="text"] { background: var(--surface); border: 1px solid var(--border);
   border-radius: 8px; padding: 6px 10px; min-height: 34px; max-width: 100%; }
 input[type="search"] { width: 220px; }
 input[type="number"] { width: 84px; }
@@ -642,7 +642,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
   header.top .bar { gap: 8px; }
   .icon-btn.lang-btn { padding: 0 6px; }
   .controls .control { min-width: 0; flex: 1 1 140px; }
-  .controls select, .controls input[type="search"], .controls input[type="number"] { width: 100%; }
+  .controls select, .controls input[type="search"], .controls input[type="number"], .controls input[type="text"] { width: 100%; }
   h1 { font-size: 1.45rem; }
   .pc-toolbar { flex-wrap: wrap; }
 }

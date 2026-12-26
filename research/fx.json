@@ -76,5 +76,50 @@
    }
   }
  },
- "window": 21
+ "window": 21,
+ "judge_dates": [
+  "2026-04-30",
+  "2026-05-29",
+  "2026-06-29",
+  "2026-07-28",
+  "2026-08-26",
+  "2026-09-24"
+ ],
+ "judge": {
+  "21": {
+   "qlike": 0.056,
+   "kinds": {
+    "Korean stocks in dollars": [
+     0.0548,
+     0.9354
+    ],
+    "US stocks in won": [
+     0.0587,
+     0.9457
+    ],
+    "World mix": [
+     0.0544,
+     0.9953
+    ]
+   }
+  },
+  "ignored": {
+   "qlike": 0.0983,
+   "kinds": {
+    "Korean stocks in dollars": [
+     0.1114,
+     0.8553
+    ],
+    "US stocks in won": [
+     0.112,
+     0.8802
+    ],
+    "World mix": [
+     0.0715,
+     0.9497
+    ]
+   }
+  }
+ },
+ "passed": true
 }

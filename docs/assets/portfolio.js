@@ -45,6 +45,7 @@
         <button class="btn" type="button" id="pt-export">Download CSV</button>
         <label class="btn" for="pt-import">Import CSV</label><input id="pt-import" type="file" accept=".csv,text/csv" hidden>
         <button class="btn" type="button" id="pt-clear">Remove all</button>
+        <label class="q-inline" for="pt-home">Count risk in</label><select id="pt-home">${HOLDINGS.options()}</select>
       </div>
       <div id="pt-out"></div>${riskNote()}`;
     let picked = null;
@@ -85,6 +86,7 @@
       if (holdings().length && !confirm(tr(`Replace your holdings with the ${rows.length} rows in this file?`))) return;
       save(rows); refresh(root, true);
     });
+    $("#pt-home", root).addEventListener("change", (e) => { store.set("home", e.target.value); refresh(root, true); });
     window.onRouteCleanup(stop);
     document.addEventListener("visibilitychange", onVisible);
     await refresh(root, true);
@@ -121,7 +123,7 @@
     }
     if (full) out.innerHTML = '<div class="loading">Loading your holdings…</div>';
     await need("live");
-    if (!P.loads) await load("together.json").then((d) => { P.loads = Q.factorLoadings(d); P.loadsAsOf = d.as_of; }).catch((e) => console.warn("co-movement", e));
+    if (!P.loads) await load("together.json").then((d) => { P.loads = Q.factorLoadings(d); P.loadsAsOf = d.as_of; if (d.fx && Object.keys(d.fx).length) P.money = { vol: d.fx, load: (c) => P.loads("$" + c) }; }).catch((e) => console.warn("co-movement", e));
     const rows = await Promise.all(list.map(async (h) => Object.assign({}, h, { row: await rowFor(h.sym).catch(() => null) })));
     P.fx = Object.assign({ USD: 1 }, ((await load("meta.json").catch(() => ({}))).global || {}).fx, P.fx);  // last night's rates, until live ones answer
     if (run !== P.run || !out.isConnected) return;
@@ -156,17 +158,19 @@
   function together(rows) {
     const R = rows.filter((r) => ok(r.weight) && r.weight > 0 && ok(r.fv) && r.fv > 0), held = R.reduce((a, r) => a + r.weight, 0);
     if (!R.length || held < 0.8) return null;
-    const load = R.map((r) => (P.loads ? P.loads(r.sym) : null));
-    return Object.assign({ R, held, known: load.every(Boolean) }, Q.portfolioRisk(R.map((r) => r.weight / held), R.map((r) => r.fv), load));
+    const w = R.map((r) => r.weight / held), own = R.map((r) => ({ vol: r.fv, load: P.loads ? P.loads(r.sym) : null })), H = HOLDINGS.home();
+    const seen = P.money ? own.map((x, i) => Q.inCurrency(x.vol, x.load, R[i].cur, H, P.money)) : [], counted = seen.length > 0 && seen.every(Boolean), A = counted ? seen : own;
+    const risk = (x) => Q.portfolioRisk(w, x.map((a) => a.vol), x.map((a) => a.load));
+    return Object.assign({ R, held, w, A, counted, home: H, own: own.every((x) => x.load) ? risk(own).vol : NaN, known: A.every((x) => x.load) }, risk(A));
   }
   /** Which holdings carry the risk, once the way they move together is counted. */
   function riskSplit(s, T) {
     if (!T || T.R.length < 2 || !T.known) return "";
     const left = s.rows.filter((r) => ok(r.weight) && r.weight > 0 && !T.R.includes(r)), worth = s.total * T.held, [lo, hi] = riskRange(worth, T.vol);
-    const L = T.R.map((r, i) => ({ sym: r.sym, fv: r.fv, weight: r.weight, share: T.share[i], rest: T.rest[i], even: T.even[i] * T.held })).sort((a, b) => b.share - a.share), q = T.pair;
+    const L = T.R.map((r, i) => ({ sym: r.sym, fv: T.A[i].vol, weight: r.weight, share: T.share[i], rest: T.rest[i], even: T.even[i] * T.held })).sort((a, b) => b.share - a.share), q = T.pair;
     return `<h2>Where the risk sits ${mq("portfolio-risk")}${fresh({ provider: "Nightly model", label: "How holdings move together", asOf: P.loadsAsOf, expect: 1 })}</h2>
-      <p style="max-width:75ch"><span>${`Together these holdings should swing about ${riskChip(T.vol)} a year. If they all moved in step it would be ${pct(T.ceiling, 0, false)}; spreading the money takes away ${pct(1 - T.vol / T.ceiling, 0, false)} of the risk.`}</span>
-        <span>${`About 9 times in 10, ${money(worth, 0)} today should be worth between ${money(lo, 0)} and ${money(hi, 0)} in a month.`}</span>
+      <p style="max-width:75ch"><span>${`${T.counted ? `Counted in ${HOLDINGS.tagged(T.home)}, these` : "Together these"} holdings should swing about ${riskChip(T.vol)} a year. If they all moved in step it would be ${pct(T.ceiling, 0, false)}; spreading the money takes away ${pct(1 - T.vol / T.ceiling, 0, false)} of the risk.`}</span>
+        <span>${`About 9 times in 10, ${HOLDINGS.cash(worth, P.fx)} today should be worth between ${HOLDINGS.cash(lo, P.fx)} and ${HOLDINGS.cash(hi, P.fx)} in a month.`}</span>
         <span>${`${esc(L[0].sym)} is ${pct(L[0].weight, 0, false)} of the value and ${pct(L[0].share, 0, false)} of the risk.`}</span>
         <span>${q && q.corr > 0.5 ? `${esc(T.R[q.i].sym)} and ${esc(T.R[q.j].sym)} are the most alike, so they spread the risk least.` : ""}</span></p>
       ${table([{ h: "Symbol", f: (r) => routeLink("stock", r.sym) }, { h: "Forecast risk", f: (r) => riskChip(r.fv) }, { h: "Weight", r: 1, f: (r) => pct(r.weight, 1, false) },
@@ -182,11 +186,12 @@
     if (!el || !sym || !T || !T.known) return;
     const row = await rowFor(sym).catch(() => null), l = P.loads && P.loads(sym);
     if (!el.isConnected || P.try !== sym || P.T !== T) return;
-    if (!row || !(row.fv > 0) || !l) { el.innerHTML = `<p class="caption">${`There is no risk forecast for ${esc(sym)}, so it can't be tried here.`}</p>`; return; }
+    const mine = row && row.fv > 0 && l ? (T.counted ? Q.inCurrency(row.fv, l, row.cur, T.home, P.money) : { vol: row.fv, load: l }) : null;
+    if (!mine) { el.innerHTML = `<p class="caption">${`There is no risk forecast for ${esc(sym)}, so it can't be tried here.`}</p>`; return; }
     const at = T.R.findIndex((r) => r.sym === sym);
-    const R = Q.tryHolding(T.R.map((r) => r.weight), T.R.map((r) => r.fv), T.R.map((r) => P.loads(r.sym)), { vol: row.fv, load: l }, at, [0, 0.05, 0.1, 0.2, 0.3, 0.5]);
+    const R = Q.tryHolding(T.R.map((r) => r.weight), T.A.map((a) => a.vol), T.A.map((a) => a.load), mine, at, [0, 0.05, 0.1, 0.2, 0.3, 0.5]);
     const now = R.rows[0].vol, ten = R.rows[2].vol, moved = Math.abs(ten - now) < 0.0005 ? 0 : Math.sign(ten - now);
-    el.innerHTML = `<p style="max-width:75ch"><span>${`${esc(sym)} is forecast to swing ${riskChip(row.fv)} a year. Its link with the rest of your holdings is ${num(R.rest, 2)}: 1 would be in step, 0 unrelated, below 0 opposite.`}</span>
+    el.innerHTML = `<p style="max-width:75ch"><span>${`${esc(sym)} is forecast to swing ${riskChip(mine.vol)} a year. Its link with the rest of your holdings is ${num(R.rest, 2)}: 1 would be in step, 0 unrelated, below 0 opposite.`}</span>
         <span>${moved < 0 ? `Moving 10% into it would lower the forecast from ${pct(now, 1, false)} to ${pct(ten, 1, false)}.` : moved > 0 ? `Moving 10% into it would raise the forecast from ${pct(now, 1, false)} to ${pct(ten, 1, false)}.` : "Moving 10% into it would leave the forecast about the same."}</span>
         <span>${R.calmest.x > 0 ? `The forecast is lowest with ${pct(R.calmest.x, 0, false)} moved, at ${pct(R.calmest.vol, 1, false)}.` : ""}</span></p>
       ${table([{ h: "Moved into it", f: (r) => (r.x ? `<b>${pct(r.x, 0, false)}</b>` : "<b>Nothing (now)</b>") }, { h: "Forecast risk", r: 1, f: (r) => riskChip(r.vol) },
@@ -207,7 +212,7 @@
         ${kpi("Today", `<span class="${tone(s.day)}">${money(s.day, 2)}</span>`, pct(s.dayPct, 2))}
         ${kpi("Unrealised profit / loss", `<span class="${tone(s.pnl)}">${money(s.pnl, 2)}</span>`, pct(s.pnlPct, 1), "Value minus what you paid, for holdings with a cost per share")}
         ${kpi("Largest holding", s.largest ? `${esc(s.largest.sym)} ${pct(s.largest.weight, 0, false)}` : "–", ok(effN) ? `spread like ${num(effN, 1)} equal holdings` : "", "1 / sum of squared weights (inverse Herfindahl): 1 means everything is in one holding")}
-        ${kpi("Forecast risk", T ? `${exact ? "" : "≤ "}${pct(exact ? T.vol : T.ceiling, 0, false)}` : "–", !T ? "no forecast for these holdings" : exact ? `a year; ${pct(T.ceiling, 0, false)} if they all moved together` : "a year, if they all moved together", "Each holding's forecast, combined with how much the holdings have moved together over the last year.", "portfolio-risk")}
+        ${kpi("Forecast risk", T ? `${exact ? "" : "≤ "}${pct(exact ? T.vol : T.ceiling, 0, false)}` : "–", !T ? "no forecast for these holdings" : exact ? `a year${T.counted ? `, counted in ${T.home}` : ""}; ${pct(T.ceiling, 0, false)} if they all moved together` : "a year, if they all moved together", "Each holding's forecast, combined with how much the holdings have moved together over the last year.", "portfolio-risk")}
       </div>
       <div id="pt-notes">${s.largest && s.largest.weight > 0.25 ? `<p class="risk-note" role="note">${esc(s.largest.sym)} is ${pct(s.largest.weight, 0, false)} of the portfolio: one holding's moves dominate its value.</p>` : ""}
       ${P.loading ? '<p class="caption" role="status">Showing last night\'s prices while the live ones load.</p>' : P.error ? `<p class="caption">${esc(P.error)}</p>` : ""}
@@ -229,10 +234,13 @@
       <p class="caption"><span id="pt-stamp">${stamp ? `Prices checked ${esc(stamp)}, every minute while this tab is open.` : ""}</span> <span>Costs are in each listing's own currency; values and
         profit are in US dollars at today's exchange rate, so gains or losses from the currency since you bought are not counted. ${SIGNAL_NOTE}</span></p>
       <section id="pt-split">${riskSplit(s, T)}</section>
+      <section id="pt-fx">${HOLDINGS.currency(s, T, P)}</section>
       ${exact ? `<h2 data-nofresh>Try a change</h2>
       <p style="max-width:75ch">Pick a stock or fund to see what it would do to this portfolio's risk, before anything is bought. The money comes equally from everything you hold now.</p>
       <div class="controls"><div class="control" style="width:min(300px,100%)"><span class="label">Stock or ETF to try</span><div id="pt-try-sym">${searchBox("Search, e.g. TLT, GLD, KO")}</div></div></div>
       <div id="pt-try" aria-live="polite"></div>` : ""}
+      <section id="pt-falls"></section>
+      <section id="pt-cmp"></section>
       <div class="grid g2">
         <div><h2 id="pt-h-alloc">Allocation${badge()}</h2><div class="chart" id="pt-pie" style="min-height:320px"></div></div>
         <div><h2 id="pt-h-exp">Exposure${badge("scores")}</h2>
@@ -252,11 +260,12 @@
       history(out, s);
     } else {
       const tmp = document.createElement("div"); tmp.innerHTML = body;  // a quote refresh: swap the numbers, keep the charts
-      for (const id of ["pt-notes", "pt-h-hold", "pt-table", "pt-star", "pt-stamp", "pt-split", "pt-h-alloc", "pt-h-exp"]) $(`#${id}`, out).replaceWith($(`#${id}`, tmp));
+      for (const id of ["pt-notes", "pt-h-hold", "pt-table", "pt-star", "pt-stamp", "pt-split", "pt-fx", "pt-h-alloc", "pt-h-exp"]) $(`#${id}`, out).replaceWith($(`#${id}`, tmp));
       out.querySelector(".grid.g5").replaceWith(tmp.querySelector(".grid.g5"));
       if (chartable !== P.charted) { P.charted = chartable; history(out, s); }  // a live price arrived for a holding the site doesn't cover
     }
     P.T = T; tryOut(out);
+    HOLDINGS.falls($("#pt-falls", out), s, P); HOLDINGS.compare($("#pt-cmp", out), s, T, P, holdings, (list) => { save(list); refresh(root, true); });
     out.querySelectorAll(".pt-edit").forEach((inp) => inp.addEventListener("change", () => {
       const list = holdings(), h = list.find((x) => x.sym === inp.dataset.sym), v = inp.value === "" ? null : parseFloat(inp.value);
       if (!h) return;

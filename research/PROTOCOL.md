@@ -374,3 +374,13 @@ Six judging dates, 24 September 2026 the last, 9,000 random portfolios, run once
 ## Part 9, the choice (written before the falls of 2020, 2022 and 2025 were scored)
 Middle error on the falls of 2008-09, 2011 and 2018 (`research/falls.json`): SPY's own return 10.8 points, **peers 9.1**, beta 15.4, half and half 11.1.
 **Peers** goes to the judging falls. Today's beta was the worst guide of all: how a stock moves now says little about how it fell years ago.
+
+## Part 9, the results (26 December 2026): passed
+Middle error on the falls of 2020, 2022 and 2025, run once: SPY's own return 11.1 points, **peers 8.3**, beta 12.2, half and half 8.8. Peers beat the baseline in each fall,
+for stocks and for funds, so the tracker uses them and marks them with ≈ (`quant/universe/past_falls.json`).
+
+- 8.3 points is the middle error for one listing. Errors partly cancel across a portfolio, but not when many holdings are of one kind.
+- After scoring, two returns were removed as data errors (Persol 2008-09 and Hongkong Land 2011: a price a hundredfold or more out on one of the two days). They were in the scores; two
+  among thousands do not move a middle error.
+- Yahoo has no exchange rates for the won, Hong Kong dollar, rupee, Taiwan dollar, krona and Norwegian krone in August 2008. The Federal Reserve's published rates (H.10) fill that
+  gap. Where both sources exist they agree to within 1.5 points, except the Norwegian krone in March 2020 (2.8 points, on a day it moved wildly).

@@ -206,9 +206,11 @@
     const doc = await load("signals.json").catch(() => null);
     el.innerHTML = `<h1>Chart signals</h1>
       <p class="soft" style="max-width:75ch">Seven popular chart methods, run every night on every stock the site has prices for. They are here to study, with their results beside them, because these lists alone make them look better than they are.</p>
+      <div id="sg-owner"></div>
       <div id="sg-results">${doc ? resultsHtml(doc) : ""}</div>
       <div id="sg-list"></div>
       <div id="sg-forward">${doc ? forwardHtml(doc) : ""}</div>`;
+    ownerNote($("#sg-owner", el));
     await lists($("#sg-list", el), false);
     window.onRouteCleanup(() => { clearTimeout(S.timer); S.timer = null; });
   }

@@ -253,3 +253,50 @@ def test_factor_numbers_survive_the_trip_to_the_browser(tmp_path):
     assert got[1] is None and got[0] == pytest.approx(want.loc["S07"].tolist(), abs=1 / 127)
     z = together.standardise(together.returns(close).iloc[-together.WINDOW:], together.HORIZON)
     assert want.loc["S03"] @ want.loc["S07"] == pytest.approx(z["S03"] @ z["S07"], abs=0.12)  # two real factors: the model finds them
+
+
+def test_a_holding_in_another_currency_matches_the_expanded_model(tmp_path):
+    """One composite asset per holding gives the same swing as adding each currency to the portfolio (research/fx_study.py)."""
+    from quant.universe import together
+
+    rng = np.random.default_rng(5)
+    names, cur = ["A", "B", "C", "D"], ["USD", "KRW", "GBp", "USD"]
+    load = {s: rng.uniform(-0.4, 0.5, 3) for s in [*names, "$KRW", "$GBP", "$EUR"]}
+    w, vol, fvol = np.array([0.4, 0.3, 0.2, 0.1]), np.array([0.3, 0.2, 0.5, 0.12]), {"KRW": 0.1, "GBP": 0.08, "EUR": 0.07}
+    code = """const fx = {vol: data.fvol, load: (c) => data.load["$" + c]};
+      return data.homes.map((h) => { const x = data.names.map((s, i) => Q.inCurrency(data.vol[i], data.load[s], data.cur[i], h, fx));
+        return Q.portfolioRisk(data.w, x.map((a) => a.vol), x.map((a) => a.load)).vol; });"""
+    got = run_js(tmp_path, code, {"fvol": fvol, "load": {k: v.tolist() for k, v in load.items()}, "names": names, "cur": cur, "w": w.tolist(), "vol": vol.tolist(), "homes": ["USD", "KRW", "EUR"]})
+    for home, js in zip(["USD", "KRW", "EUR"], got):
+        money = {}
+        for c, x in [*zip(["USD", "KRW", "GBP", "USD"], w), (home, -1.0)]:
+            if c != "USD":
+                money[c] = money.get(c, 0) + x
+        corr = together.correlation(np.array([load[s] for s in [*names, *(f"${c}" for c in money)]]))
+        assert js == pytest.approx(together.portfolio_vol(np.array([*w, *money.values()]), np.array([*vol, *(fvol[c] for c in money)]), corr))
+
+
+def test_a_currency_without_figures_gives_no_answer_instead_of_a_wrong_one(tmp_path):
+    js = run_js(tmp_path, """const fx = {vol: {KRW: 0.1}, load: (c) => (c === "KRW" ? [0.2] : null)};
+      return [Q.inCurrency(0.2, [0.5], "TRY", "USD", fx), Q.inCurrency(0.2, null, "KRW", "USD", fx), Q.inCurrency(0.2, [0.5], "KRW", "KRW", fx)];""", {})
+    assert js[0] is None and js[1] is None and js[2] == {"vol": 0.2, "load": [0.5, 0]}
+
+
+def test_a_past_fall_is_counted_in_the_home_currency(tmp_path):
+    js = run_js(tmp_path, """return [Q.fallReturn([0.5, 0.5], [-0.4, -0.2], ["USD", "KRW"], "KRW", {KRW: -0.3}), Q.fallReturn([0.5, 0.5], [-0.4, null], ["USD", "GBp"], "USD", {GBP: -0.1}),
+      Q.fallReturn([1], [-0.1], ["GBp"], "USD", {GBP: -0.2})];""", {})
+    assert js[0]["ret"] == pytest.approx(0.5 * 0.6 / 0.7 + 0.5 * 0.8 - 1) and js[0]["covered"] == 1  # the dollar rose against the won
+    assert js[1]["ret"] == pytest.approx(-0.4) and js[1]["covered"] == pytest.approx(0.5)
+    assert js[2]["ret"] == pytest.approx(0.9 * 0.8 - 1)
+
+
+def test_two_portfolios_overlap_and_correlation(tmp_path):
+    from quant.universe import together
+
+    load, vol = np.array([[0.6, 0.1], [0.5, -0.2], [0.1, 0.7]]), np.array([0.2, 0.3, 0.15])
+    a, b = np.array([0.7, 0.3, 0]), np.array([0.2, 0, 0.8])
+    side = [[{"sym": f"S{i}", "w": x, "vol": vol[i], "load": load[i].tolist()} for i, x in enumerate(w) if x] for w in (a, b)]
+    js = run_js(tmp_path, "return [Q.alike(data[0], data[1]), Q.alike(data[0], data[0])];", side)
+    cov = together.correlation(load) * np.outer(vol, vol)
+    assert js[0]["overlap"] == pytest.approx(0.2) and js[0]["corr"] == pytest.approx((a @ cov @ b) / math.sqrt((a @ cov @ a) * (b @ cov @ b)))
+    assert js[1]["overlap"] == pytest.approx(1) and js[1]["corr"] == pytest.approx(1)

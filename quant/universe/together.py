@@ -66,9 +66,19 @@ def portfolio_vol(w: np.ndarray, vol: np.ndarray, corr: np.ndarray) -> float:
     return float(np.sqrt(max(0.0, x @ corr @ x)))
 
 
-def document(close: pd.DataFrame) -> dict:
-    """What the tracker loads: the symbols, and each one's FACTORS correlations as whole numbers from -127 to 127."""
+def document(close: pd.DataFrame, fx: pd.DataFrame | None = None) -> dict:
+    """What the tracker loads: the symbols, and each one's FACTORS correlations as whole numbers from -127 to 127.
+
+    fx: US dollars per unit of each currency (currencies.py). They join as "$KRW", with their volatility under "fx"."""
+    from quant.universe import currencies
+
     r = returns(close).iloc[-WINDOW:]
+    vol = {}
+    if fx is not None:
+        money = currencies.returns(fx, r.index).fillna(0)
+        r = pd.concat([r, money.add_prefix("$")], axis=1)
+        vol = {c: round(float(v), 4) for c, v in currencies.volatility(money, currencies.WINDOW).items()}
     load = loadings(r, FACTORS, HORIZON).sort_index()
     packed = np.rint(load.to_numpy() * 127).clip(-127, 127).astype(np.int8)
-    return {"as_of": f"{r.index[-1]:%Y-%m-%d}", "k": FACTORS, "s": " ".join(load.index), "l": base64.b64encode(packed.tobytes()).decode("ascii")}
+    return {"as_of": f"{r.index[-1]:%Y-%m-%d}", "k": FACTORS, "s": " ".join(load.index), "l": base64.b64encode(packed.tobytes()).decode("ascii"),
+            "fx": {c: v for c, v in vol.items() if f"${c}" in load.index}}

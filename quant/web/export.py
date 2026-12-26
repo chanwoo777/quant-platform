@@ -737,9 +737,30 @@ def export_together(out: Path, data_dir: Path) -> int:
     write(out / "together-test.json", {"dates": len(study["judge_dates"]), "methods": [{"id": v, "choose": study["choose"][k]["qlike"], "judge": study["judge"][k]["qlike"],
           "ratio": {kind: x[1] for kind, x in study["judge"][k]["kinds"].items()}} for k, v in names.items()]})
     small = json.loads((ROOT / "research" / "small.json").read_text(encoding="utf-8"))
-    write(out / "range-check.json", {"from": small["dates"][0], "to": small["dates"][-1], "groups": {g: {"n": x["stocks"], "held": x["held_90"], "worst": x["worst_date"],
+    korea = json.loads((ROOT / "research" / "korea.json").read_text(encoding="utf-8"))
+    longer = {"Korea": {"held": korea["judge"]["A"]["held"], "n": korea["judge_stocks"], "from": korea["judge_years"][0][:4], "to": korea["judge_years"][1][:4]}}
+    fx = json.loads((ROOT / "research" / "fx.json").read_text(encoding="utf-8"))
+    write(out / "fx-test.json", {"dates": len(fx["judge_dates"]), "counted": fx["judge"][str(fx["window"])], "ignored": fx["judge"]["ignored"]})
+    write(out / "range-check.json", {"from": small["dates"][0], "to": small["dates"][-1], "longer": longer, "groups": {g: {"n": x["stocks"], "held": x["held_90"], "worst": x["worst_date"],
           "less": round(1 - x["qlike"] / x["qlike_21_days"], 3)} for g, x in small["groups"].items()}})
-    return write(out / "together.json", document(pd.read_parquet(data_dir / "universe" / "close.parquet")))
+    fx = data_dir / "universe" / "fx.parquet"
+    return write(out / "together.json", document(pd.read_parquet(data_dir / "universe" / "close.parquet"), pd.read_parquet(fx) if fx.exists() else None))
+
+
+def export_owner(out: Path) -> int:
+    """Which listed stocks the site's author owns, as they stated it in quant/web/owner.json. Symbols only: no amounts. Shown nowhere until
+    `stated` holds the date of their statement, because an empty list would read as "owns none"."""
+    doc = json.loads((ROOT / "quant" / "web" / "owner.json").read_text(encoding="utf-8"))
+    if doc["stated"] is None:
+        doc["symbols"] = []
+    else:
+        dt.date.fromisoformat(doc["stated"])
+    return write(out / "owner.json", {"stated": doc["stated"], "symbols": sorted(set(doc["symbols"]))})
+
+
+def export_falls(out: Path) -> int:
+    """What every listing returned in each past fall of 15% or more, for the tracker's crash test (research/falls_study.py)."""
+    return write(out / "falls.json", json.loads((ROOT / "quant" / "universe" / "past_falls.json").read_text(encoding="utf-8")))
 
 
 def export_small(out: Path, data_dir: Path) -> int | None:
@@ -860,6 +881,8 @@ def build(site_dir: Path | None = None, quantum: bool = True, track_log: bool = 
     step("model", lambda: export_model(out, data_dir))
     step("trial", lambda: export_trial(out, data_dir))
     step("together", lambda: export_together(out, data_dir))
+    step("owner", lambda: export_owner(out))
+    step("falls", lambda: export_falls(out))
     step("small", lambda: export_small(out, data_dir))
     step("digest", lambda: export_digest(out))
     step("changelog", lambda: write(out / "changelog.json", changelog.build(ROOT, data_dir / "changelog.json")))

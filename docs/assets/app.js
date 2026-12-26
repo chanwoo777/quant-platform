@@ -35,7 +35,7 @@ const PLOTLY_URL = "https://cdn.jsdelivr.net/npm/plotly.js-finance-dist-min@2.35
 // Subresource Integrity: the browser refuses the file if jsDelivr ever serves different bytes for this version.
 const PLOTLY_SRI = "sha384-KsNgLhXFbcwGkJtsvDe7JYwiZXVXe8STH+79eXVSy1QAvMAsVtRF+Y4lkr1lwRut";
 const MODULES = { model: "model.js", evidence: "evidence.js", risk: "risk.js", live: "live.js", quantum: "quantum.js", research: "research.js", methodology: "methodology.js", trust: "trust.js", start: "start.js",
-  pairs: "pairs.js", portfolio: "portfolio.js", credit: "credit.js", signals: "signals.js" };
+  pairs: "pairs.js", portfolio: "portfolio.js", holdings: "holdings.js", credit: "credit.js", signals: "signals.js" };
 const scripts = new Map();
 function needScript(src, label, integrity) {
   if (!scripts.has(src)) {
@@ -651,9 +651,21 @@ const RANGE_NAMES = { Funds: "funds", Korea: "Korean stocks", Japan: "Japanese s
 async function rangeCheck(el, r) {
   const g = r && rangeGroup(r), C = g && await load("range-check.json").catch(() => null), x = C && C.groups[g];
   if (!x || !el.isConnected) return;
-  const held = pct(x.held, 0, false), who = tr(RANGE_NAMES[g]);
+  const held = pct(x.held, 0, false), who = tr(RANGE_NAMES[g]), long = (C.longer || {})[g];
+  if (long) {  // checked over several years too, so the autumn figure is the footnote
+    el.innerHTML = `<span>${`90% ranges held ${pct(long.held, 0, false)} of prices in a check of ${long.n.toLocaleString("en-US")} listings from ${long.from} to ${long.to}`}</span> (${esc(who)}).
+      <span>${`In autumn 2026, an unusually still time for them, it was ${held}.`}</span>`;
+    return;
+  }
   el.innerHTML = `<span>${`90% ranges held ${held} of prices in an autumn 2026 check of ${x.n.toLocaleString("en-US")} listings`}</span> (${esc(who)}).
     ${x.held > 0.95 ? `<span class="badge warn">${esc(tr("Too wide"))}</span> <span>The real range is probably narrower here.</span>` : x.held < 0.85 ? `<span class="badge warn">${esc(tr("Too narrow"))}</span> <span>Prices leave this range more often than it says.</span>` : ""}`;
+}
+/** Which listed stocks the site's author owns, once they have stated it (quant/web/owner.json). With a symbol: a note only if they own it. */
+async function ownerNote(el, sym) {
+  const d = await load("owner.json").catch(() => null);
+  if (!el || !el.isConnected || !d || !d.stated || (sym && !d.symbols.includes(sym))) return;
+  const text = sym ? `The author of this site owns ${esc(sym)} (stated ${d.stated}).` : d.symbols.length ? `Of the stocks on this site, its author owns ${d.symbols.map(esc).join(", ")} (stated ${d.stated}).` : `The author of this site owns none of the stocks on it (stated ${d.stated}).`;
+  el.innerHTML = `<p class="risk-note" role="note"><b>Disclosure</b> <span>${text}</span></p>`;
 }
 /** Forecast risk for one stock: the band, the month's range, and a position-size calculator that uses it. */
 function riskPanel(sym, px, v, cur, er) {
@@ -675,6 +687,7 @@ function bindRiskPanel(view, row) {
   const out = $("#rk-out", view);
   if (!out) return;
   rangeCheck($("#rk-check", view), row);
+  const own = document.createElement("div"); $("#risk-panel", view).after(own); ownerNote(own, row && row.s);
   const calc = () => {
     const acc = Number($("#rk-acc", view).value), loss = Number($("#rk-loss", view).value) / 100, down = Number(out.dataset.down);
     if (!(acc > 0) || !(loss > 0)) { out.textContent = tr("Enter a portfolio value and a loss above zero."); return; }
@@ -2111,7 +2124,7 @@ const ROUTES = { global: viewGlobal, markets: viewMarkets, stock: viewStock, fin
   quantum: async (view, arg) => { await need("research", "quantum"); return window.QUANTUM.view(view, arg); },  // the portfolio lab uses research.js's correlation panel
   live: async (view, arg) => { await need("live"); return window.LIVE.view(view, arg); },
   pairs: async (view, arg) => { await need("pairs"); return window.PAIRS.view(view, arg); },
-  portfolio: async (view, arg) => { await need("portfolio"); return window.PORTFOLIO.view(view, arg); },
+  portfolio: async (view, arg) => { await need("portfolio", "holdings"); return window.PORTFOLIO.view(view, arg); },
   credit: async (view, arg) => { await need("credit"); return window.CREDIT.view(view, arg); } };
 const MOVED = { bot: "#/global", screener: "#/global", lab: "#/model", privacy: "privacy.html" };  // retired routes: old links land somewhere useful
 // Each page's title and description (quant/web/export.py writes the same ones into the static entry pages
