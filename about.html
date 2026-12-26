@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://data-api.binance.vision wss://data-stream.binance.vision https://ts-api.cnbc.com https://quote.cnbc.com https://finnhub.io wss://ws.finnhub.io; manifest-src 'self'; worker-src 'none'; frame-src https://www.tradingview-widget.com; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>About · Free Quant Platform</title>
+<meta name="description" content="Risk forecasts, a stock screener, chart signals with their real results, Korean credit analysis and a guide to quantum finance, built only on free data. Research only, not investment advice.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/icons/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta name="theme-color" content="#0b2636">
+<script src="assets/boot.js?v=202612261237"></script>
+<link rel="stylesheet" href="assets/app.css?v=202612261237">
+<style>
+  .about { max-width: 980px; }
+  .about p, .about li { color: var(--text-soft); }
+  .about .big { font-size: 1.15rem; max-width: 62ch; }
+  .about ul { padding-left: 1.2em; } .about li { margin: 7px 0; }
+  .about li b { color: var(--text); }
+  .about code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.86em; }
+  .code { position: relative; margin: 10px 0; }
+  .code pre { margin: 0; padding: 14px 16px; overflow-x: auto; background: var(--code-bg); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); }
+  .code .c { color: var(--text-faint); }
+  .code .copy { position: absolute; top: 8px; right: 8px; }
+</style>
+<meta property="og:title" content="About · Free Quant Platform">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Free Quant Platform">
+<meta property="og:image" content="https://chanwoo777.github.io/quant-platform/assets/og-preview.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Free Quant Platform: risk forecasts, tested ideas and honest results">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="About · Free Quant Platform">
+<meta name="twitter:description" content="Free stock, ETF and crypto research built only on free data. Research and education only.">
+<meta name="twitter:image" content="https://chanwoo777.github.io/quant-platform/assets/og-preview.png">
+<script src="assets/i18n.js?v=202612261237" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="./#/start" aria-label="Free Quant Platform home">
+      <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><path d="M2 9h28v19H2z" fill="#6fb5d4"/><path d="M2 14l7 4 6-3 7 7 8-6v12H2z" fill="#2c7fa8"/><path d="M2 21l8 3 6-2 7 4 7-3v5H2z" fill="#e9f3f8"/><path d="M2 9h28" stroke="#ff9ad0" stroke-width="2.4"/></svg>
+      <span>Free Quant Platform</span>
+    </a>
+    <nav class="tabs" aria-label="Pages">
+      <a href="./#/start">Today</a>
+      <a href="about.html" class="on">About</a>
+      <a href="privacy.html">Privacy and data</a>
+      <a href="https://github.com/chanwoo777/quant-platform" rel="noopener noreferrer" title="The full source code on GitHub">View the code</a>
+    </nav>
+    <button class="icon-btn lang-btn" id="lang" type="button" title="한국어 / English">한국어</button>
+    <button class="icon-btn" id="theme" type="button" aria-label="Toggle dark mode" title="Toggle dark mode">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="wrap about">
+  <h1>About this site</h1>
+  <p class="big">Free Quant Platform measures how risky markets are, tests popular trading ideas, and publishes what it finds, including what did not work. It covers about 11,000 stocks, ETFs and coins, and is built only on free data.</p>
+  <p><a class="btn" href="./#/start">Open today's page</a> <a class="btn" href="./#/case-study">Read the case study</a> <a class="btn" href="https://github.com/chanwoo777/quant-platform" rel="noopener noreferrer">View the code</a></p>
+
+  <h2>What it does</h2>
+  <ul>
+    <li><b>Forecasts risk.</b> Every stock page shows how far the price may move over the next month, from a model tested on years it had never seen. It does not guess the direction, because nothing tested here could do that reliably.</li>
+    <li><b>Compares ways to share money.</b> The portfolio lab tested 19 of them on years they had not seen, and shows what the main ones hold now and how much they may swing.</li>
+    <li><b>Checks chart signals.</b> Seven popular methods run on every stock each night, with what each one really earned shown beside them.</li>
+    <li><b>Screens the world's markets.</b> Every stock of $1B or more in 21 markets, liquid ETFs and the largest coins, ranked against their peers.</li>
+    <li><b>Reads Korean company accounts.</b> Leverage, interest cover and margins from OpenDART filings, turned into an indicative grade.</li>
+    <li><b>Explains quantum finance.</b> A course from zero, where every quantum result sits next to the ordinary method it would have to beat.</li>
+  </ul>
+
+  <h2>What the tests showed</h2>
+  <ul>
+    <li><b>Clever portfolios lost to simple ones.</b> Of 19 ways to weight twelve funds, the one that looked best on 2008 to 2017 came last on 2018 to 2026. Plain 60/40 came first.</li>
+    <li><b>The momentum edge was hindsight.</b> On 10 hand-picked large companies, long-only momentum showed +14.8% a year of alpha. On the S&amp;P 500 as it really was each day, including companies later removed, it is −2.2% (t −0.8).</li>
+    <li><b>The composite score doesn't predict returns.</b> Across about 480 stocks a month, its correlation with the next month's return is +0.006 (t 0.43).</li>
+    <li><b>Chart signals mostly lost.</b> After costs, the typical trade lost money with every one of the seven methods. <a href="./#/signals">See the results</a></li>
+    <li><b>Risk can be forecast.</b> This is the one thing the site does clearly better than a simple average. <a href="./#/case-study">See the test</a></li>
+  </ul>
+
+  <h2>How it stays up to date</h2>
+  <p>A job on GitHub's servers collects the data after the US market closes, recalculates everything, runs the calculation tests and publishes the site. A home computer takes over when that fails. The <a href="./#/status">data status page</a> shows the age of every source, and the <a href="./#/track-record">signal log</a> can't be changed afterwards without it showing.</p>
+
+  <h2>Run it on your own machine</h2>
+  <p>Developed and tested with Python 3.14 on Windows. The first data load downloads ten years of prices and the FinBERT model (about 440 MB); later runs only fetch what's new. The SEC asks every client to identify itself, so set <code>SEC_USER_AGENT</code> in <code>.env</code> to your name and email address.</p>
+  <div class="code"><button class="copy btn q-small" type="button">Copy</button><pre><code>git clone https://github.com/chanwoo777/quant-platform.git
+cd quant-platform
+python -m venv .venv
+.venv\Scripts\activate          <span class="c"># macOS/Linux: source .venv/bin/activate</span>
+pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+copy .env.example .env          <span class="c"># macOS/Linux: cp; then set SEC_USER_AGENT</span></code></pre></div>
+  <div class="code"><button class="copy btn q-small" type="button">Copy</button><pre><code>python -m quant.ingestion.pipeline     <span class="c"># prices, macro, factors, SEC filings, news</span>
+python -m quant.universe.refresh       <span class="c"># the global screener (~30 min the first time)</span>
+python -m quant.web.export             <span class="c"># build the website in data/site</span></code></pre></div>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <div>Free Quant Platform · <a href="https://github.com/chanwoo777/quant-platform" rel="noopener noreferrer">View the code on GitHub</a> · <a href="./#/methodology">Methodology</a> · <a href="./#/status">Data status</a> · <a href="https://github.com/chanwoo777/quant-platform/issues/new/choose" rel="noopener noreferrer">Suggest a feature / report a bug</a> · <a href="privacy.html">Privacy and data sources</a> · MIT license</div>
+    <div>Market data comes from Yahoo Finance, FRED, SEC EDGAR, CoinGecko, Nasdaq Trader and the Kenneth R. French Data Library, each under its own terms.</div>
+    <div class="credits">Data credits: FRED® series from the Federal Reserve Bank of St. Louis (fred.stlouisfed.org); Fama-French factors and the risk-free rate from the Kenneth R. French Data Library (Tuck School of Business, Dartmouth); filings from SEC EDGAR; coin data provided by CoinGecko; latest closes and fundamentals from Yahoo Finance; listings from Nasdaq Trader. Each source keeps its own terms; see <a href="privacy.html#sources">the privacy and data sources page</a>.</div>
+    <div class="disclaimer" role="note"><b>Research and education only, not investment advice.</b> Data may be delayed or wrong. Past performance does not predict future results.</div>
+  </div>
+</footer>
+
+<script src="assets/page.js?v=202612261237"></script>
+</body>
+</html>
