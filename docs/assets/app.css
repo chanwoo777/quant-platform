@@ -60,7 +60,7 @@ header.top .bar { display: flex; align-items: center; gap: 16px; height: 58px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.06rem; color: var(--ink-text); white-space: nowrap; }
 .brand:hover { text-decoration: none; }
 .brand svg { flex: none; }
-nav.tabs { display: flex; gap: 2px; flex: 1; min-width: 0; }
+nav.tabs { display: flex; gap: 2px; flex: 1 0 auto; }
 nav.tabs > a, nav.tabs > .menu > button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; min-height: 38px; border: 0; border-radius: var(--radius);
   background: none; color: var(--ink-soft); white-space: nowrap; font: inherit; font-size: 0.95rem; cursor: pointer; text-decoration: none; }
 nav.tabs > a:hover, nav.tabs > .menu > button:hover, nav.tabs > .menu.open > button { background: var(--ink-2); color: var(--ink-text); }
@@ -75,16 +75,15 @@ nav.tabs .menu.open > button svg { transform: rotate(180deg); }
 .menu-list a span { display: block; margin-top: 2px; font-weight: 400; font-size: 0.84rem; color: var(--text-soft); }
 .menu-list a:hover, .menu-list a:focus-visible { background: var(--bg-soft); }
 .menu-list a.on { background: var(--accent-soft); color: var(--accent); }
-.menu-btn { display: none; }
-.asof { font-size: 0.8rem; color: var(--ink-soft); white-space: nowrap; }
 .icon-btn { background: none; border: 1px solid var(--border); color: var(--text-soft); border-radius: var(--radius); width: 36px;
   height: 36px; cursor: pointer; display: inline-grid; place-items: center; flex: none; }
 .icon-btn:hover { color: var(--text); }
 header.top .icon-btn { border-color: var(--ink-line); color: var(--ink-soft); }
 header.top .icon-btn:hover { color: var(--ink-text); background: var(--ink-2); }
+header.top .menu-btn { display: none; }  /* the menu button replaces the full menu on narrow windows; tests/test_pages_open.py checks that the header fits */
 header.top :focus-visible { outline-color: var(--ink-mark); }
-@media (max-width: 1180px) {
-  .menu-btn { display: inline-grid; }
+@media (max-width: 1240px) {
+  header.top .menu-btn { display: inline-grid; }
   header.top .bar { flex-wrap: wrap; height: auto; min-height: 58px; gap: 8px 10px; padding-top: 10px; padding-bottom: 10px; }
   header.top .bar > .hsearch { flex: 1 1 200px; width: auto; }
   nav.tabs { display: none; order: 9; flex: 1 0 100%; flex-direction: column; gap: 0; max-height: calc(100dvh - 76px); overflow-y: auto; border-top: 1px solid var(--ink-line); padding-top: 8px; }
@@ -223,11 +222,11 @@ footer.site .wrap { display: grid; gap: 6px; }
 .search .opt em { grid-column: 2; font-style: normal; font-size: 0.78rem; color: var(--text-faint); }
 .search .opt.on, .search .opt:hover { background: var(--accent-soft); }
 .search .none { padding: 10px; color: var(--text-faint); font-size: 0.88rem; }
-.hsearch { width: 250px; flex: none; }
+.hsearch { flex: 0 1 250px; min-width: 0; }
 .hsearch input { background-color: var(--ink-2); border-color: var(--ink-line); color: var(--ink-text); min-height: 36px; }
 .hsearch input::placeholder { color: var(--ink-soft); }
 .hsearch .results { color: var(--text); left: auto; right: 0; }
-@media (max-width: 1180px) { .hsearch .results { left: 0; right: auto; } }
+@media (max-width: 1240px) { .hsearch .results { left: 0; right: auto; } }
 
 /* page header for one asset */
 .asset-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin-top: 24px; }
@@ -261,7 +260,6 @@ tr.me td { background: var(--accent-soft); font-weight: 600; }
 .ticker-price { font-size: 2rem; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .tape { font-variant-numeric: tabular-nums; font-size: 0.84rem; max-height: 260px; overflow-y: auto; }
 
-@media (max-width: 1500px) { .asof { display: none; } }
 
 /* Pro chart (live.js) */
 .pc { margin-top: 18px; }

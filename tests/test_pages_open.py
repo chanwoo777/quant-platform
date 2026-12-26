@@ -27,7 +27,40 @@ BROKEN = ("<h1>Data not available", "This page couldn't load", "이 페이지를
 pytestmark = pytest.mark.skipif(not BROWSER or not (DATA / "meta.json").exists(), reason="needs Chrome or Edge and an exported site")
 
 
+WIDTHS = [360, 480, 641, 768, 1024, 1180, 1239, 1241, 1255, 1280, 1366, 1440, 1501, 1536, 1920]
+# Loads the site in frames of every width and lists what overlaps in the header, runs out of it, or shows the menu twice (or not at all).
+FIT = """<!doctype html><body><pre id="out">waiting</pre><script>
+const W = %s, bad = [], done = [];
+const seen = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+for (const w of W) {
+  const f = document.createElement("iframe"); f.style.cssText = `width:${w}px;height:700px;border:0`; f.src = "/index.html#/methodology";
+  f.onload = () => setTimeout(() => {
+    f.contentDocument.documentElement.classList.remove("framed");  // the site hides itself in frames (boot.js); here the frame is only a ruler
+    f.contentDocument.querySelector(".framed-notice")?.remove(); f.contentDocument.querySelector("header.top").hidden = false;
+    const d = f.contentDocument, bar = d.querySelector("header.top .bar"), nav = d.querySelector("#nav"), box = bar.getBoundingClientRect();
+    const items = [...bar.children].filter((e) => e !== nav && seen(e)).concat([...nav.children].filter(seen)).map((e) => [e.id || e.innerText.trim().slice(0, 12), e.getBoundingClientRect()]);
+    if (seen(nav) === seen(d.querySelector("#menu"))) bad.push(`${w}: full menu and menu button both ${seen(nav) ? "shown" : "hidden"}`);
+    if (!seen(d.querySelector("#hsearch input")) || d.querySelector("#hsearch").getBoundingClientRect().width < 90) bad.push(`${w}: search box too small`);
+    items.forEach(([n, a], i) => {
+      if (a.right > box.right + 1) bad.push(`${w}: ${n} runs out of the header`);
+      items.slice(i + 1).forEach(([m, b]) => { if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) bad.push(`${w}: ${n} overlaps ${m}`); });
+    });
+    done.push(w); if (done.length === W.length) document.querySelector("#out").textContent = "checked " + W.length + " " + JSON.stringify(bad);
+  }, 3000);
+  document.body.append(f);
+}
+</script>""" % WIDTHS
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != "/fit":
+            return super().do_GET()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(FIT.encode())
+
     def translate_path(self, path):
         path = path.split("?")[0].split("#")[0].lstrip("/")
         base = DATA.parent if path.startswith("data/") else ROOT / "docs"
@@ -71,3 +104,9 @@ def test_every_page_opens(site, tmp_path, lang):
 
     bad = [x for x in map(check, range(len(PAGES))) if x]  # one at a time: several at once starve the browser's virtual clock
     assert not bad, "; ".join(bad)
+
+
+@pytest.mark.parametrize("lang", ["en", "ko"])
+def test_the_header_fits_at_every_width(site, tmp_path, lang):
+    out = re.search(r'<pre id="out">(.*?)</pre>', dom(f"{site}/fit", tmp_path / lang, lang), re.S).group(1)
+    assert out == f"checked {len(WIDTHS)} []", out
