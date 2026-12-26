@@ -307,6 +307,50 @@ one stretch of weather, so this part asks the question on earlier years, and doe
 - **Known limits:** companies that were delisted are missing, and today's screener holds the companies that grew, so past swings are of survivors.
 
 ## Part 8, the choice (written before the years from 2019 were scored)
-240-odd stocks, 15,770 forecasts, 96 months, each year scored with the other seven years' coefficients (`research/korea.json`).
+193 stocks, 15,770 forecasts, 96 months, each year scored with the other seven years' coefficients (`research/korea.json`).
 Interval score: A 0.4995, B 0.4830, C 0.4910, **D 0.4813**. A held 94.0% of prices in these years, not 98%, so the autumn overstated the problem.
 D, the refitted formula with a width of 1.45, goes to the judging years.
+
+## Part 8, the results (26 December 2026): failed, so the ranges stay as they are
+Judging years, January 2019 to July 2026: 241 stocks, 19,113 forecasts, 91 months, run once.
+
+| | 90% range held | Worst month | Middle width (log, each side) | Interval score | t against A |
+|---|---|---|---|---|---|
+| A, on the site | **91.8%** | 59% | 0.223 | 0.6385 | |
+| B, narrower | 87.5% | 48% | 0.188 | 0.6374 | -0.33 |
+| C, refitted | 90.8% | 50% | 0.213 | 0.6322 | -2.36 |
+| D, refitted and narrower (chosen) | 87.4% | 43% | 0.188 | 0.6354 | -0.57 |
+
+- D held 87.4%, inside the limit, but its score was not clearly better than A's. It fails, and by the rule nothing changes.
+- A held close to 9 in 10 in every year from 2019 (89% to 94%). Autumn 2026, at 98%, was an unusually still stretch, not a fault in the formula. By the rule the
+  "Too wide" badge goes, and Korean pages show both figures.
+- C did pass the score test, but it was not the choice. Adopting it now would be picking the winner after the race. It can be tried on years still to come.
+
+# Part 9: what would a past fall have done to a holding that did not exist yet? (written 26 December 2026, before downloading or running anything)
+The Portfolio tracker is to show what each of the six falls of 15% or more in US shares since 2008 (the same dates as on the Portfolio lab page) would have done to the
+visitor's own holdings. Where a holding was trading, its own return is used, dividends included. Many were not listed yet, so a stand-in is needed.
+
+- **Data:** adjusted closes from Yahoo at the first and last day of each fall, for every stock, fund and coin in the screener; the last close at most seven days old. A
+  return above +300% is treated as a data error and dropped.
+- **Stand-ins on trial,** each estimating a holding from the others:
+  - peers: the middle return in that fall of the listings from the same market and sector (for funds, the same category), at least five of them, itself left out.
+  - beta: today's beta to SPY (last 250 sessions, five-day returns) times SPY's return in the fall.
+  - half and half: the average of the two.
+  - Baseline: SPY's own return for everything.
+- **Score:** the middle absolute error over listings that did trade, averaged over stocks and funds equally, then over the falls.
+- **Choose** on 2008-09, 2011 and 2018. **Judge** once on 2020, 2022 and 2025.
+- **Pass:** a lower error than the baseline in the judging falls. Then the site uses it, marks every such holding as an estimate, and gives its usual error. **If it fails,**
+  holdings that were not listed are left out and the page says how much of the portfolio is covered.
+- **Known limit:** the listings are today's survivors, so the falls of companies that failed are missing and the figures are too kind.
+
+# Part 10: exchange-rate risk (written 26 December 2026, before downloading or running anything)
+The tracker's forecast swing is in each holding's own currency. A person who counts in won and holds US shares also carries the dollar.
+
+- **On trial:** every currency becomes one more asset in the ten-factor model of Part 5 (it does not help define the factors), with a volatility from its own last 21, 63
+  or 250 sessions (five-day returns). A portfolio counted in currency H holds each stock plus the same amount of its currency, minus one unit of H.
+- **Against it:** the tracker as it is, which ignores currencies.
+- **Portfolios:** 500 random ones for each date and kind: US stocks counted in won, Korean stocks counted in dollars, and a mix from every market counted in won, dollars, euros
+  and yen in turn. As in Part 5 the holdings' own volatility is the test window's, so only the currency part and the links are on trial.
+- **Dates:** the choosing and judging dates of Part 5. The volatility window is chosen on the first, by QLIKE averaged over the kinds; the second are run once.
+- **Pass:** in the judging dates, a lower average QLIKE than ignoring currencies, and a middle ratio of forecast to actual swing between 0.85 and 1.15 for every kind. If it
+  fails, the tracker shows the currency split and what a 10% move would do, without a forecast.
