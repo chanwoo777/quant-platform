@@ -284,3 +284,24 @@ holds about 330 sessions of roughly 14,000 stocks, enough to check the formula o
 - Correction to a label: "size not recorded" is not only small companies. It also holds US listings of large foreign companies (Novartis, HSBC, Toyota), which
   the screener covers on their home markets, and closed-end funds. The site calls the group "other US listings".
 - One autumn is one stretch of weather. Repeating this check each year would show whether it lasts.
+
+# Part 8: narrower ranges for Korean stocks? (written 26 December 2026, before downloading or running anything)
+Part 7 found that the 90% ranges held 98% of prices for 240 Korean stocks, over one autumn. Narrowing them to fit that autumn would be fitting to
+one stretch of weather, so this part asks the question on earlier years, and does not use the autumn dates at all.
+
+- **Data:** daily candles from Yahoo since 2010 for every Korean stock in the screener on 26 December 2026. A stock needs 300 whole sessions; days without
+  trading (high equals low) in more than a tenth of the last 60 sessions rule a forecast out, as on the site.
+- **Forecasts:** the last session of every month, 21 sessions ahead, so the outcomes barely overlap.
+- **Years for choosing:** forecasts made 2011 to 2018. **Years for judging:** forecasts made January 2019 to July 2026, run once, after the choice is written down.
+- **On trial:**
+  - A, the site's formula and its 90% range (1.645 times the forecast swing).
+  - B, the same forecast with the range's width set by the 90th percentile of what Korean prices did in the choosing years.
+  - C, the formula refitted on Korean stocks, with the usual 1.645.
+  - D, the refitted formula with the width set as in B.
+- **Choice:** the lowest interval score (width plus 20 times any overshoot, on log prices; Gneiting and Raftery 2007), each choosing year scored with
+  coefficients and widths fitted on the other seven.
+- **Pass:** in the judging years the choice must (1) hold 87% to 93% of prices, and (2) have a lower interval score than A, with a t-statistic below -2 over the
+  monthly differences. Then Korean ranges on the site use it, refitted on all years, and the warning goes.
+- **If A is chosen, or the choice fails:** the ranges stay as they are. The page then shows A's figure for the judging years beside the autumn one, and
+  the "Too wide" badge stays only if A held more than 95% there too.
+- **Known limits:** companies that were delisted are missing, and today's screener holds the companies that grew, so past swings are of survivors.
