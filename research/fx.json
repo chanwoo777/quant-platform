@@ -1,0 +1,80 @@
+{
+ "choose_dates": [
+  "2025-10-07",
+  "2025-11-05",
+  "2025-12-04",
+  "2026-01-02",
+  "2026-02-02"
+ ],
+ "choose": {
+  "21": {
+   "qlike": 0.0828,
+   "kinds": {
+    "Korean stocks in dollars": [
+     0.1125,
+     0.895
+    ],
+    "US stocks in won": [
+     0.0675,
+     1.0442
+    ],
+    "World mix": [
+     0.0683,
+     1.1031
+    ]
+   }
+  },
+  "250": {
+   "qlike": 0.0876,
+   "kinds": {
+    "Korean stocks in dollars": [
+     0.128,
+     0.9142
+    ],
+    "US stocks in won": [
+     0.0551,
+     1.0528
+    ],
+    "World mix": [
+     0.0797,
+     1.1377
+    ]
+   }
+  },
+  "63": {
+   "qlike": 0.0854,
+   "kinds": {
+    "Korean stocks in dollars": [
+     0.1273,
+     0.8854
+    ],
+    "US stocks in won": [
+     0.0618,
+     1.0292
+    ],
+    "World mix": [
+     0.0671,
+     1.1004
+    ]
+   }
+  },
+  "ignored": {
+   "qlike": 0.0999,
+   "kinds": {
+    "Korean stocks in dollars": [
+     0.1879,
+     0.837
+    ],
+    "US stocks in won": [
+     0.0565,
+     0.9991
+    ],
+    "World mix": [
+     0.0554,
+     1.0346
+    ]
+   }
+  }
+ },
+ "window": 21
+}

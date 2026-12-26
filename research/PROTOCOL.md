@@ -354,3 +354,8 @@ The tracker's forecast swing is in each holding's own currency. A person who cou
 - **Dates:** the choosing and judging dates of Part 5. The volatility window is chosen on the first, by QLIKE averaged over the kinds; the second are run once.
 - **Pass:** in the judging dates, a lower average QLIKE than ignoring currencies, and a middle ratio of forecast to actual swing between 0.85 and 1.15 for every kind. If it
   fails, the tracker shows the currency split and what a 10% move would do, without a forecast.
+
+## Part 10, the choice (written before the judging dates were run)
+A first run stopped without a score, because a filter meant for shares nobody trades had removed the yuan. Currencies are now exempt from it. On the five choosing dates
+(`research/fx.json`) QLIKE was 0.0828 with 21 sessions, 0.0854 with 63, 0.0876 with 250 and 0.0999 when currencies are ignored. **21 sessions** goes to the judging dates.
+Counting currencies helped mostly for Korean stocks counted in dollars; for the world mix it was slightly worse than ignoring them.

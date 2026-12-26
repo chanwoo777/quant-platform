@@ -35,7 +35,7 @@ def standardise(r: pd.DataFrame, horizon: int) -> pd.DataFrame:
 
     Seoul closes before New York opens, so one-day returns hide how much they move together; summed days don't."""
     moved = (r != 0) & r.notna()
-    r = r.loc[:, r.notna().all() & (moved.mean() > 0.8)]
+    r = r.loc[:, r.notna().all() & ((moved.mean() > 0.8) | r.columns.str.startswith("$"))]  # a managed currency may not move every day
     z = r.rolling(horizon).sum().iloc[horizon - 1:]
     sd = z.std()
     z = z.loc[:, sd > 1e-6]
@@ -48,7 +48,8 @@ def loadings(r: pd.DataFrame, k: int, horizon: int, seed: int = 7) -> pd.DataFra
     """Each asset's correlation with the first k factors of the window: rows assets, columns factors."""
     z = standardise(r, horizon)
     rng = np.random.default_rng(seed)
-    groups = pd.Series(z.columns, index=z.columns).groupby(market)
+    assets = [s for s in z.columns if not s.startswith("$")]  # currencies ("$KRW") are measured against the factors, they don't define them
+    groups = pd.Series(assets, index=assets).groupby(market)
     base = [s for _, g in groups for s in rng.permutation(g.to_numpy())[:PER_MARKET]]
     u, _, _ = np.linalg.svd(z[base].to_numpy(), full_matrices=False)
     return pd.DataFrame(z.to_numpy().T @ u[:, :k], index=z.columns)
