@@ -1,0 +1,56 @@
+{
+ "stocks": 193,
+ "choose_years": [
+  "2011-01",
+  "2018-12"
+ ],
+ "judge_years": [
+  "2019-01",
+  "2026-07"
+ ],
+ "choose": {
+  "A": {
+   "held": 0.9395,
+   "score": 0.49948,
+   "half_width": 0.1955,
+   "worst_month": 0.545,
+   "months": 96,
+   "forecasts": 15770,
+   "t_against_a": null
+  },
+  "B": {
+   "held": 0.8994,
+   "score": 0.48295,
+   "half_width": 0.165,
+   "worst_month": 0.4656,
+   "months": 96,
+   "forecasts": 15770,
+   "t_against_a": -3.57
+  },
+  "C": {
+   "held": 0.931,
+   "score": 0.49098,
+   "half_width": 0.1866,
+   "worst_month": 0.5291,
+   "months": 96,
+   "forecasts": 15770,
+   "t_against_a": -6.35
+  },
+  "D": {
+   "held": 0.9,
+   "score": 0.48125,
+   "half_width": 0.1644,
+   "worst_month": 0.4497,
+   "months": 96,
+   "forecasts": 15770,
+   "t_against_a": -3.96
+  }
+ },
+ "chosen": "D",
+ "widths": {
+  "A": 1.645,
+  "B": 1.387,
+  "C": 1.645,
+  "D": 1.45
+ }
+}

@@ -305,3 +305,8 @@ one stretch of weather, so this part asks the question on earlier years, and doe
 - **If A is chosen, or the choice fails:** the ranges stay as they are. The page then shows A's figure for the judging years beside the autumn one, and
   the "Too wide" badge stays only if A held more than 95% there too.
 - **Known limits:** companies that were delisted are missing, and today's screener holds the companies that grew, so past swings are of survivors.
+
+## Part 8, the choice (written before the years from 2019 were scored)
+240-odd stocks, 15,770 forecasts, 96 months, each year scored with the other seven years' coefficients (`research/korea.json`).
+Interval score: A 0.4995, B 0.4830, C 0.4910, **D 0.4813**. A held 94.0% of prices in these years, not 98%, so the autumn overstated the problem.
+D, the refitted formula with a width of 1.45, goes to the judging years.
