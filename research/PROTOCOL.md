@@ -359,3 +359,18 @@ The tracker's forecast swing is in each holding's own currency. A person who cou
 A first run stopped without a score, because a filter meant for shares nobody trades had removed the yuan. Currencies are now exempt from it. On the five choosing dates
 (`research/fx.json`) QLIKE was 0.0828 with 21 sessions, 0.0854 with 63, 0.0876 with 250 and 0.0999 when currencies are ignored. **21 sessions** goes to the judging dates.
 Counting currencies helped mostly for Korean stocks counted in dollars; for the world mix it was slightly worse than ignoring them.
+
+## Part 10, the results (26 December 2026): passed
+Six judging dates, 24 September 2026 the last, 9,000 random portfolios, run once.
+
+| | QLIKE | US stocks in won, forecast / actual | Korean stocks in dollars | World mix |
+|---|---|---|---|---|
+| Currencies counted | **0.056** | 0.95 | 0.94 | 1.00 |
+| Currencies ignored | 0.098 | 0.88 | 0.86 | 0.95 |
+
+- The error was 43% lower, and every kind is inside the 0.85 to 1.15 limit. The tracker counts currencies.
+- The six dates share one half-year, and the currencies were calm by the standards of 2008. In the choosing dates the world mix came out 10% too high.
+
+## Part 9, the choice (written before the falls of 2020, 2022 and 2025 were scored)
+Middle error on the falls of 2008-09, 2011 and 2018 (`research/falls.json`): SPY's own return 10.8 points, **peers 9.1**, beta 15.4, half and half 11.1.
+**Peers** goes to the judging falls. Today's beta was the worst guide of all: how a stock moves now says little about how it fell years ago.
